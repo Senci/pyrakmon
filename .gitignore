@@ -1,0 +1,10 @@
+/build/
+/node_modules/
+/dist/
+/.svelte-kit/
+/.env
+/.env.*
+!/.env.example
+__pycache__/
+*.log
+.DS_Store

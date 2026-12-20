@@ -1,0 +1,50 @@
+import {tmpdir} from 'node:os';
+import {spawn} from 'node:child_process';
+import {mkdtemp,readFile,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import assert from 'node:assert/strict';
+const dir=await mkdtemp(join(tmpdir(),'guide-test-'));
+const chrome=spawn('chromium',['--headless','--disable-gpu','--remote-debugging-port=0',`--user-data-dir=${dir}`,'--window-size=1280,800','about:blank'],{stdio:'ignore'});
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+let ws;
+try {
+ let port; for(let i=0;i<80;i++){try{port=(await readFile(join(dir,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await sleep(50);}}
+ const targets=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();ws=new WebSocket(targets.find(x=>x.type==='page').webSocketDebuggerUrl);
+ await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
+ let id=0;const pending=new Map();ws.addEventListener('message',e=>{const d=JSON.parse(e.data);if(pending.has(d.id)){const [ok,fail]=pending.get(d.id);pending.delete(d.id);if(d.error)fail(Error(d.error.message));else ok(d.result);}});
+ const send=(method,params={})=>new Promise((resolve,reject)=>{pending.set(++id,[resolve,reject]);ws.send(JSON.stringify({id,method,params}));});
+ const ev=async expression=>{const r=await send('Runtime.evaluate',{expression,returnByValue:true});if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value;};
+ await send('Page.navigate',{url:pathToFileURL(process.argv[2]).href});
+ for(let i=0;i<80;i++){if(await ev('!!document.querySelector(".vs-help-window")'))break;await sleep(50);}
+ const startup=await ev(`(()=>{const g=document.querySelector('.vs-help-window'),c=g.querySelector('[aria-label="Show on startup"]');const initial=g.open&&c?.checked;if(!g.open)document.querySelector('[aria-label="Quick start and shortcuts"]').click();return !!initial;})()`);
+ const info=()=>ev(`(()=>{const g=document.querySelector('.vs-help-window'),s=document.querySelector('.vs-shell'),h=g.querySelector('h2'),r=n=>n.getBoundingClientRect().toJSON();return {g:r(g),s:r(s),h:r(h)};})()`);
+ const p=await info(), x=Math.round(p.h.x+20), y=Math.round(p.h.y+8);
+ const mouse=(type,x,y,buttons)=>send('Input.dispatchMouseEvent',{type,x,y,buttons,...(type==='mouseMoved'?{}:{button:'left',clickCount:1})});
+ const drag=async(x,y,x2,y2)=>{await mouse('mouseMoved',x,y,0);await mouse('mousePressed',x,y,1);await ev(`dragEvents.push(['capture',document.querySelector('.vs-guide-drag')?.hasPointerCapture(1),document.querySelector('.vs-guide-drag')?.dataset.dragging])`);await mouse('mouseMoved',x2,y2,1);await mouse('mouseReleased',x2,y2,0);};
+ await ev(`window.dragEvents=[];for(const t of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','gotpointercapture'])document.addEventListener(t,e=>dragEvents.push([t,e.target.tagName,e.target.className,e.pointerId,e.button,e.buttons]),true);window.addEventListener('error',e=>dragEvents.push(e.message));`);
+ await drag(x,y,x-250,y+130);
+ const moved=await info();assert.ok(Math.abs(moved.g.x-p.g.x+250)<2&&Math.abs(moved.g.y-p.g.y-130)<2,`drag title bar moves guide by the pointer delta: ${JSON.stringify({p,moved,x,y,events:await ev('dragEvents')})}`);
+ await ev(`document.querySelector('[aria-label="Close Guide"]').click();document.querySelector('[aria-label="Quick start and shortcuts"]').click()`);
+ const reopened=await info();assert.equal(reopened.g.x,moved.g.x);assert.equal(reopened.g.y,moved.g.y);
+ await drag(reopened.h.x+20,reopened.h.y+8,1,1);
+ let clamped=await info();assert.ok(clamped.g.x>=clamped.s.x&&clamped.g.y>=clamped.s.y,'clamps at top left');
+ await drag(clamped.h.x+20,clamped.h.y+8,clamped.s.right-1,clamped.s.bottom-1);
+ clamped=await info();assert.ok(clamped.g.right<=clamped.s.right+1&&clamped.g.bottom<=clamped.s.bottom+1,'clamps at bottom right');
+ await send('Emulation.setDeviceMetricsOverride',{width:390,height:420,deviceScaleFactor:1,mobile:false});await sleep(180);
+ clamped=await info();assert.ok(clamped.g.right<=clamped.s.right+1&&clamped.g.bottom<=clamped.s.bottom+1,'guide remains inside resized workspace');
+ await ev(`document.querySelector('[aria-label="Keyboard shortcuts"]').click()`);await sleep(80);
+ clamped=await info();assert.ok(clamped.g.bottom<=clamped.s.bottom+1,'larger tab stays in bounds');
+ await ev(`document.querySelector('[aria-label="Close Guide"]').click()`);
+ assert.equal(await ev(`document.querySelector('.vs-help-window').open`),false);
+ assert.equal(startup,true,'guide opens by default with startup checked');
+ await ev(`document.querySelector('[aria-label="Show on startup"]').click()`);
+ await send('Page.reload'); await sleep(250);
+ assert.equal(await ev(`document.querySelector('.vs-help-window').open`),false,'startup off survives reload');
+ await ev(`document.querySelector('[aria-label="Quick start and shortcuts"]').click()`);
+ assert.equal(await ev(`document.querySelector('[aria-label="Show on startup"]').checked`),false);
+ await ev(`document.querySelector('[aria-label="Show on startup"]').click()`);
+ await send('Page.reload'); await sleep(250);
+ assert.equal(await ev(`document.querySelector('.vs-help-window').open`),true,'startup on survives reload');
+ console.log('PASS: real pointer drag, bounds, reopen position, resizing, and startup preference across reloads');
+} finally {ws?.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));await rm(dir,{recursive:true,force:true});}

@@ -1,0 +1,17 @@
+<!doctype html><meta charset="utf-8"><pre id="result">FAIL: not loaded</pre><main id="editor" style="width:1080px;height:680px"></main><script type="module">
+import * as M from './test-module.mjs';
+const assert=(ok,label)=>{if(!ok)throw Error(label)}, ed=document.querySelector('#editor'), q=s=>ed.querySelector(s), btn=label=>q(`[aria-label="${label}"]`);
+const change=(input,value)=>{input.value=value;input.dispatchEvent(new Event('input',{bubbles:true}));};
+try {localStorage.setItem('vector-studio-settings-v1','{"guideOnStartup":false}'); const stop=M.mountStudio(ed);
+btn('Samples').click();btn('Laser tag sample').click();btn('Repeat').click();
+const angle=btn('Rotation angle slider');assert(angle?.type==='range'&&btn('Rotation angle').type==='number','slider plus exact number');
+change(angle,45);assert(btn('Rotation angle').value==='45'&&q('.vs-graphic .vs-ghost')?.getAttribute('transform').includes('rotate(45)'),'slider updates exact number and preview');
+change(btn('Rotation angle'),'-12.5');assert(Number(angle.value)===-12.5&&q('.vs-graphic .vs-ghost')?.getAttribute('transform').includes('rotate(-12.5)'),'exact values update slider and preview');
+assert(!q('.vs-repeat details').open,'advanced details closed by default');
+btn('Mirrored branches').click();assert(ed.querySelectorAll('.vs-graphic .vs-ghost').length===2,'mirrored segmented control');
+btn('Preview copies').click();assert(!q('.vs-graphic .vs-ghost'),'preview toggle works');
+change(btn('Rotation angle slider'),60);assert(!q('.vs-graphic .vs-ghost'),'preview choice is respected');
+btn('Apply repeat').click();assert(q('.vs-graphic #outer-profile-g1-1'),'committed copies');btn('Undo').click();assert(!q('.vs-graphic #outer-profile-g1-1'),'repeat is undoable');
+btn('Mandala').click();change(btn('Petals per ring slider'),7);assert(btn('Petals per ring').value==='7'&&q('.vs-graphic').querySelectorAll('[data-vs-instance]').length===7,'mandala slider previews immediately');
+stop();localStorage.removeItem('vector-studio-settings-v1');result.textContent='PASS: sliders and exact values sync in both directions, live preview, advanced controls, branches, undo, and Mandala';}catch(e){result.textContent='FAIL: '+e.message;throw e;}
+</script>

@@ -1,0 +1,19 @@
+<!doctype html><meta charset="utf-8"><pre id="result">FAIL: not loaded</pre><main id="editor" style="width:1080px;height:680px"></main><script type="module">
+import * as M from './test-module.mjs';
+const assert=(ok,label)=>{if(!ok)throw Error(label)}, ed=document.querySelector('#editor'), q=s=>ed.querySelector(s), btn=label=>q(`[aria-label="${label}"]`);
+try {localStorage.setItem('vector-studio-settings-v1','{"guideOnStartup":false}'); const stop=M.mountStudio(ed);
+assert(btn('Document size'),'document size command exists');btn('Document size').click();
+const p=btn('Document preset');p.value='falcon';p.dispatchEvent(new Event('change'));assert(btn('Width').value==='400'&&btn('Height').value==='415','Falcon bed preset');
+btn('Apply document size').click();assert(q('.vs-dims').textContent.includes('400mm × 415mm'),'artboard reflects change');btn('Undo').click();assert(q('.vs-dims').textContent.includes('120mm × 120mm'),'resize undo');
+const source=M.parseSVG(M.SAMPLE), sized=M.resizeDocument(source,400,415,'mm');assert(sized.getAttribute('viewBox')==='0 0 400 415'&&source.getAttribute('width')==='120mm','resizing preserves size/coordinates and original');
+assert(sized.firstElementChild.getAttribute('width')==='96','geometry not changed');M.parseSVG(M.exportSVG(sized));
+const model=M.parseGcode('G21 G90\nG0 X10 Y10\nM4 S200\nG1 X20 Y20 F1200\nG91\nX5\nM5\nG20 G90\nG0 X2 Y1\nM2');
+assert(!model.problem&&model.segments.length===4&&model.segments[1].mark&&model.segments[3].x===50.8&&model.segments[3].y===25.4,'linear units, modal state and travel');
+assert(M.parseGcode('G1 X10 Y10\nG92 X0\nG1 X20').problem.line===2,'unsupported coordinate moves stop preview');
+assert(M.parseGcode('G1 X10 Y10\nG2 X20 I5').segments.length===1,'unsupported arcs do not look like straight lines');
+btn('Laser Prep').click();assert(q('.vs-laser-workspace').open&&btn('Bed width (mm)').value==='400','Laser Prep opens with Falcon bed');
+const f=q('.vs-gcode-file'), dt=new DataTransfer();dt.items.add(new File(['G21 G90\nG0 X15 Y15\nM4 S100\nG1 X401 Y16\nM5'],'fixture.gc'));f.files=dt.files;f.dispatchEvent(new Event('change'));
+for(let i=0;i<30&&!q('.vs-gcode-status').textContent.includes('fixture.gc');i++)await new Promise(r=>setTimeout(r,10));
+assert(q('.vs-gcode-status').textContent.includes('outside the bed'),'file import and overtravel flag');assert(q('.vs-gcode-map').querySelector('.vs-plot-mark'),'toolpath rendered');
+stop();localStorage.removeItem('vector-studio-settings-v1');result.textContent='PASS: document presets, non-destructive resize, undo, laser prep, modal G-code, units, rendering, and out-of-bounds warning';}catch(e){result.textContent='FAIL: '+e.message;throw e;}
+</script>

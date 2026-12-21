@@ -191,10 +191,19 @@ try {
   );
   await key("a", "KeyA");
   await key("t", "KeyT");
+  const editSeed = 'button[aria-label="Edit seed"]';
   const [seedX, seedY] = await run(`(() => {
-    const r = ${query('button[aria-label="Edit seed"]')}.getBoundingClientRect();
-    return [r.x + r.width / 2, r.y + r.height / 2];
+    const target = ${query(editSeed)};
+    target.scrollIntoView({ block: "center", inline: "nearest" });
+    const r = target.getBoundingClientRect();
+    return [Math.round(r.x + r.width / 2), Math.round(r.y + r.height / 2)];
   })()`);
+  assert.ok(
+    await run(
+      `${query(editSeed)}.contains(document.elementFromPoint(${seedX}, ${seedY}))`,
+    ),
+    "Edit seed receives real pointer input after scrolling into view",
+  );
   for (const type of ["mousePressed", "mouseReleased"])
     await send("Input.dispatchMouseEvent", {
       type,

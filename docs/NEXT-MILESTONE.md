@@ -10,6 +10,10 @@ Ship a predictable editing workflow in the browser and Hermes Desktop. The proje
 - [ ] **3. Verify whole projects.** After both lanes, run a simple drawing, a linked mandala, and a laser-oriented SVG through import, edit, Undo, export, and reopen. Exercise selection, grouping, transforms, drawing, and the Inspector with real pointer and keyboard input at desktop and split-pane sizes. Capture screenshots and fix the biggest friction with regression tests.
   - [x] Chromium acceptance: simple drawing, linked rosette, and laser tag at 400×760 and 1280×760. SVG dimensions, geometry, byte-exact Undo/export and clean reopen passed. Fixed the Edit seed focus handoff and repeated the rosette workflow at both widths without clicking the Node tool.
   - [ ] Recheck the integrated candidate in isolated Hermes and verify exact-head public CI.
+- [ ] **4. Add deletion and contextual editing.** Begin after the current release gate. Add a visible **Delete selection** button, the Delete key, and a **Delete** action in accessible right-click menus on the canvas and in Layers. Back all three with one undoable command.
+  - Preserve multi-selection when right-clicking a selected object; target an eligible unselected object when right-clicking it. Use the same selection and command rules in both surfaces. Make the menu keyboard-operable, close it on Escape, and restore focus appropriately.
+  - Support objects, groups, and multi-selection. Keep text-field deletion and existing Node anchor deletion separate; don’t remove the SVG root or silently break linked mandalas.
+  - Use the menu for existing, relevant actions such as Group where applicable; keep it short and explain unavailable actions. Verify actual pointer and keyboard use at desktop and split-pane sizes, one-step Undo, and SVG export before and after the edit.
 
 ## Release gate
 

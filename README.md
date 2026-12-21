@@ -1,5 +1,7 @@
 # Pyrakmon
 
+![Pyrakmon banner: a forge smith, a vector rosette, and an engraved disk](docs/assets/pyrakmon-banner.png)
+
 An SVG-first drawing and laser-preparation workspace. The same Svelte editor builds as a standalone browser file and a Hermes Desktop plugin. The existing Vector Studio plugin remains the rollback path.
 
 ## Run Pyrakmon locally

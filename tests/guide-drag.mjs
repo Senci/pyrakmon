@@ -47,4 +47,4 @@ try {
  await send('Page.reload'); await sleep(250);
  assert.equal(await ev(`document.querySelector('.vs-help-window').open`),true,'startup on survives reload');
  console.log('PASS: real pointer drag, bounds, reopen position, resizing, and startup preference across reloads');
-} finally {ws?.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));await rm(dir,{recursive:true,force:true});}
+} finally {ws?.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));await rm(dir,{recursive:true,force:true,maxRetries:3});}

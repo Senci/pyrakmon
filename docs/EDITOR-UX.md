@@ -1,0 +1,25 @@
+# Editor UX pass
+
+**Goal:** Make Pyrakmon’s everyday editing feel direct and predictable. Use real pointer sessions and screenshots to find the biggest friction, fix and regression-test it, and stop when the core flows pass at desktop and split-pane sizes with no known work-stopping issue—or a concrete blocker is recorded.
+
+## Worklist
+
+- [x] Make Space-drag move selected objects, keep empty-selection pan, and add directional resize and rotation cursors.
+- [x] Enable proportional and centered resize, including flips past zero.
+- [x] Replace Apply Properties with direct, individually undoable edits. Organize everyday controls separately from raw SVG attributes.
+- [x] Add Group on Ctrl/Cmd+G, click-through into selected groups, and precise forgiving hit testing for thin strokes. Grouping preserves paint order by accepting adjacent siblings and leaves linked Mandalas intact. Exact hits take priority over the 3 CSS-pixel click tolerance; near-miss drags still draw a marquee.
+- [x] Constrain movement to horizontal, vertical, or 45° with Shift, including Space-drag and Shift pressed midway through a gesture.
+- [ ] Dogfood selection, transform, Node editing, and Inspector at wide and split-pane sizes. Record real pointer repros and screenshots here, then fix the most disruptive findings.
+- [ ] Run strict checks, production Chromium regressions and SVG export/Undo checks on the combined build. Leave the installed plugin and original artwork untouched.
+
+## Screen audit findings
+
+- **Compact artboard occlusion — fixed:** At 400×760 the Inspector docks below the canvas; at 700×760 it docks beside the canvas. Chromium confirmed that the selected petal remains reachable at both widths.
+- **Fit scale — fixed:** The readout shows Fit at the default zoom and reports percentages relative to fit after zooming.
+- **Medium · Linked Node targeting — fixed:** Clicking a generated petal now explains the redirect to the editable seed in the status bar. Chromium verified the message, linked geometry preview, and Undo.
+- **Medium · Fill picker — fixed:** Named paint such as `tomato` now displays the matching swatch without rewriting the authored SVG value. Verified by Chromium.
+
+## Interaction references
+
+- Affinity Designer's [Transform panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/transformPanel.html) and [Stroke panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/strokePanel.html) put precise geometry and appearance controls next to the selection, separately from raw path attributes. Pyrakmon applies individual text edits on Enter or focus loss, cancels unfinished entries on Escape, and keeps one Undo step per edit.
+- Affinity Studio's [editing shortcuts](https://www.affinity.studio/help/workspace-shortcuts-editing/) distinguish Shift movement/rotation constraints from Ctrl/Command centered resizing. The selection-dependent Space gesture is specific to Pyrakmon.

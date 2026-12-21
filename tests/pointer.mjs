@@ -21,7 +21,7 @@ try {
  const btn=label=>ev(`document.querySelector(${JSON.stringify(`[aria-label="${label}"]`)}).click()`);
  const box=sel=>ev(`document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect().toJSON()`);
  const prop=(sel,k)=>ev(`document.querySelector(${JSON.stringify(sel)}).getAttribute(${JSON.stringify(k)})`);
- const mouse=(type,x,y,buttons)=>send('Input.dispatchMouseEvent',{type,x,y,buttons,...(type==='mouseMoved'?{}:{button:'left',clickCount:1})});
+ const mouse=(type,x,y,buttons,clickCount=1)=>send('Input.dispatchMouseEvent',{type,x,y,buttons,...(type==='mouseMoved'?{}:{button:'left',clickCount})});
  const down=async(x,y)=>{await mouse('mouseMoved',x,y,0);await mouse('mousePressed',x,y,1);};
  const move=async(x,y)=>{await mouse('mouseMoved',x,y,1);await sleep(35);};
  const up=(x,y)=>mouse('mouseReleased',x,y,0);
@@ -35,13 +35,32 @@ try {
  await up(x+30,y+22);await btn('Undo');assert.equal(await prop(rect,'transform'),null,'move undoes');
  const [rx,ry]=center(await box('[data-handle="resize"][data-ix="1"][data-iy="1"]'));
  await down(rx,ry);await move(rx+35,ry+25);assert.match(await prop(rect,'transform'),/scale/,'resize updates before release');
+ const fixed=await box('.vs-resize-origin');assert.ok(Math.hypot(...center(fixed).map((v,i)=>v-[before.x,before.y][i]))<1,'resize marks the fixed opposite corner');
  assert.ok((await box(bounds)).width>before.width+20,'resize box grows live');await up(rx+35,ry+25);await btn('Undo');assert.equal(await prop(rect,'transform'),null,'resize undoes');
  const [tx,ty]=center(await box('[data-handle="rotate"]'));await down(tx,ty);await move(tx+60,ty+10);assert.match(await prop(rect,'transform'),/rotate/,'rotation updates before release');await up(tx+60,ty+10);await btn('Undo');
- await btn('Samples');await btn('Rosette sample');await ev(`Array.from(document.querySelectorAll('.vs-layer')).find(n=>n.textContent==='path').click()`);await btn('Node tool (N)');
+ const pivot='[data-handle="pivot"]', pivotStart=center(await box(pivot));
+ await down(...pivotStart);await move(pivotStart[0]+37,pivotStart[1]+24);await up(pivotStart[0]+37,pivotStart[1]+24);
+ const pivotMoved=center(await box(pivot));assert.ok(Math.hypot(pivotMoved[0]-pivotStart[0]-37,pivotMoved[1]-pivotStart[1]-24)<1,'pivot can move without editing the shape');assert.equal(await prop(rect,'transform'),null);
+ const [rtx,rty]=center(await box('[data-handle="rotate"]'));await down(rtx,rty);await move(rtx+72,rty+18);
+ assert.match(await prop(rect,'transform'),/rotate/,'custom pivot rotates');const during=center(await box(pivot));assert.ok(Math.hypot(during[0]-pivotMoved[0],during[1]-pivotMoved[1])<1,'custom rotation keeps the marked pivot stationary');
+ await up(rtx+72,rty+18);await btn('Undo');assert.equal(await prop(rect,'transform'),null,'custom rotation undoes');
+ await btn('Reset transform origin');const reset=center(await box(pivot));assert.ok(Math.hypot(reset[0]-pivotStart[0],reset[1]-pivotStart[1])<1,'reset recenters pivot');
+ await btn('Samples');await btn('Rosette sample');await ev(`Array.from(document.querySelectorAll('.vs-layer')).find(n=>n.textContent==='path').click()`);await btn('Node tool (2)');
  const petal='.vs-graphic [data-vs-instance="0"] path:first-child', replica='.vs-graphic [data-vs-instance="1"] path:first-child';
  const original=await prop(petal,'d');assert.equal(original,await prop(replica,'d'));
  const [cx,cy]=center(await box('[data-handle="control"]'));await down(cx,cy);await move(cx-28,cy-15);
  const changed=await prop(petal,'d');assert.notEqual(changed,original,'curve changes before pointer release');assert.equal(await prop(replica,'d'),changed,'linked petals update during drag');
  await up(cx-28,cy-15);assert.equal(await prop(replica,'d'),changed,'edit commits');await btn('Undo');assert.equal(await prop(replica,'d'),original,'curve undoes');
- console.log('PASS: pointer moves, resizes, rotates and edits Bézier controls before release; linked previews and undo work');
-} finally {ws?.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));await rm(dir,{recursive:true,force:true});}
+ await btn('Samples');await btn('Laser tag sample');await btn('engraving');await btn('Node tool (2)');
+ const engraving='.vs-graphic #engraving', originalEngraving=await prop(engraving,'d');
+ const [ix,iy]=await ev(`(()=>{const n=document.querySelector('${engraving}'),p=new DOMPoint(51.5,34).matrixTransform(n.getScreenCTM());return [p.x,p.y]})()`);
+ await mouse('mouseMoved',ix,iy,0);
+ for(const count of [1,2]){await mouse('mousePressed',ix,iy,1,count);await mouse('mouseReleased',ix,iy,0,count);}
+ const inserted=await prop(engraving,'d'), [,nx,ny]=inserted.match(/L([\d.]+) ([\d.]+) L60 28/)||[];
+ assert.ok(Math.hypot(Number(nx)-51.5,Number(ny)-34)<.2,'double-click inserts at the pointer within one screen pixel');
+ assert.ok(await ev(`!!document.querySelector('.vs-active-anchor')`),'inserted node is active');
+ await btn('Delete node');assert.equal(await prop(engraving,'d'),'M43 40 L60 28 L77 40 M50 45 L60 38 L70 45','delete rejoins two straight spans');
+ await btn('Undo');assert.equal(await prop(engraving,'d'),inserted,'delete undoes');
+ await btn('Undo');assert.equal(await prop(engraving,'d'),originalEngraving,'insert undoes');
+ console.log('PASS: pointer transforms, linked Bézier previews, double-click insertion, node deletion, and undo');
+} finally {ws?.close();chrome.kill();await new Promise(r=>chrome.once('exit',r));await rm(dir,{recursive:true,force:true,maxRetries:3});}

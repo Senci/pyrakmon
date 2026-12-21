@@ -1,0 +1,231 @@
+<script lang="ts">
+  import { onDestroy } from "svelte";
+  import DocumentSize from "./DocumentSize.svelte";
+  import LaserPrep from "./LaserPrep.svelte";
+  import SvgPreflight from "./SvgPreflight.svelte";
+  import type { DocumentSession } from "../document/session";
+  import type { SnapshotSelection } from "../document/selection";
+  import { errorText, readSvgFile, svgAccept, svgCopy } from "./workflows";
+  import type { FileChange, SvgCopy } from "./workflows";
+
+  interface Props {
+    session: DocumentSession;
+    onSession: (next: DocumentSession, change: FileChange) => void;
+    onExport: (copy: SvgCopy) => void;
+    onStatus?: (message: string, error: boolean) => void;
+    onSelect?: (selection: SnapshotSelection) => void;
+    preflightBeforeExport?: boolean;
+    showControls?: boolean;
+  }
+
+  let {
+    session,
+    onSession,
+    onExport,
+    onStatus,
+    onSelect,
+    preflightBeforeExport = false,
+    showControls = true,
+  }: Props = $props();
+  let input: HTMLInputElement;
+  let sizeDialog: ReturnType<typeof DocumentSize>;
+  let preflightDialog: ReturnType<typeof SvgPreflight>;
+  let laserPrep: ReturnType<typeof LaserPrep>;
+
+  export function openDocumentSize() {
+    sizeDialog.open();
+  }
+  let importId = 0;
+  onDestroy(() => {
+    importId++;
+  });
+
+  async function loadSvg(file: File) {
+    const id = ++importId;
+    const source = session.committed;
+    try {
+      const next = await readSvgFile(file);
+      if (id !== importId || session.committed !== source) return;
+      onSession(next, "import");
+      onStatus?.("SVG document", false);
+    } catch (error) {
+      if (id === importId && session.committed === source)
+        onStatus?.(errorText(error), true);
+    }
+  }
+
+  function pickSvg(event: Event & { currentTarget: HTMLInputElement }) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (file) void loadSvg(file);
+  }
+
+  export function dragOver(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes("Files")) return;
+    event.preventDefault();
+    transfer.dropEffect = "copy";
+  }
+
+  export function dropSvg(event: DragEvent) {
+    const transfer = event.dataTransfer;
+    if (!transfer?.types.includes("Files")) return;
+    event.preventDefault();
+    const file = transfer.files[0];
+    if (file) void loadSvg(file);
+  }
+
+  export function openSvg() {
+    input.click();
+  }
+
+  export function openPreflight() {
+    preflightDialog.open();
+  }
+  export function openLaserPrep() {
+    laserPrep.open();
+  }
+
+  export function exportSvg() {
+    if (preflightBeforeExport) openPreflight();
+    else download();
+  }
+
+  function download() {
+    try {
+      onExport(svgCopy(session));
+      onStatus?.("Requested SVG download", false);
+    } catch (error) {
+      onStatus?.(errorText(error), true);
+    }
+  }
+</script>
+
+{#if showControls}
+  <button type="button" onclick={openSvg}>Open SVG</button>
+  <button type="button" onclick={openDocumentSize}>Document size</button>
+  <button type="button" onclick={openLaserPrep}>Laser Prep</button>
+  <button type="button" onclick={exportSvg}>Export SVG copy</button>
+{/if}
+<div class="workflow-dialogs">
+  <DocumentSize bind:this={sizeDialog} {session} {onSession} {onStatus} />
+  <SvgPreflight
+    bind:this={preflightDialog}
+    snapshot={session.committed}
+    {onSelect}
+    onExport={download}
+  />
+  <LaserPrep
+    bind:this={laserPrep}
+    snapshot={session.committed}
+    onPreflight={openPreflight}
+    onExport={download}
+  />
+</div>
+<input
+  type="file"
+  accept={svgAccept}
+  bind:this={input}
+  onchange={pickSvg}
+  hidden
+/>
+
+<style>
+  .workflow-dialogs :global(dialog) {
+    box-sizing: border-box;
+    inline-size: min(var(--workflow-width, 34rem), calc(100% - 24px));
+    max-block-size: calc(100dvh - 24px);
+    color: var(--vs-text, #eef0f4);
+    accent-color: var(--vs-accent, #a3f4dc);
+    color-scheme: dark;
+    background: var(--vs-panel, #171d20);
+    border: 1px solid #ffffff2c;
+    border-radius: 14px;
+    padding: 0;
+    font:
+      14px/1.45 system-ui,
+      sans-serif;
+    box-shadow: 0 16px 64px #0009;
+    overflow: hidden;
+  }
+  .workflow-dialogs :global(dialog[open]) {
+    display: flex;
+    flex-direction: column;
+  }
+  .workflow-dialogs :global(dialog::backdrop) {
+    background: #090a0bcc;
+  }
+  .workflow-dialogs :global(header) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 16px;
+    border-block-end: 1px solid #ffffff20;
+  }
+  .workflow-dialogs :global(h2) {
+    margin: 0;
+    font-size: 1.18rem;
+  }
+  .workflow-dialogs :global(.workflow-body) {
+    min-block-size: 0;
+    overflow-y: auto;
+    padding: 16px;
+  }
+  .workflow-dialogs :global(p) {
+    margin: 0;
+    color: var(--vs-muted, #bdc9ca);
+    overflow-wrap: anywhere;
+  }
+  .workflow-dialogs :global(label) {
+    display: grid;
+    gap: 4px;
+    min-inline-size: 0;
+  }
+  .workflow-dialogs :global(button),
+  .workflow-dialogs :global(input:not([type="file"])),
+  .workflow-dialogs :global(select) {
+    box-sizing: border-box;
+    min-inline-size: 0;
+    min-block-size: 38px;
+    padding: 6px 10px;
+    border: 1px solid #ffffff2c;
+    border-radius: 8px;
+    font: inherit;
+    color: inherit;
+    background: #ffffff0d;
+  }
+  .workflow-dialogs :global(button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    cursor: pointer;
+  }
+  .workflow-dialogs :global(button:hover) {
+    background: #ffffff20;
+  }
+  .workflow-dialogs :global(.workflow-close) {
+    inline-size: 38px;
+    flex: none;
+    padding: 0;
+  }
+  .workflow-dialogs :global(:focus-visible) {
+    outline: 2px solid var(--vs-accent, #a3f4dc);
+    outline-offset: 2px;
+  }
+  .workflow-dialogs :global(.workflow-primary) {
+    color: var(--vs-panel, #102924);
+    background: var(--vs-accent, #a3f4dc);
+    border-color: transparent;
+    font-weight: 650;
+  }
+  .workflow-dialogs :global(.workflow-primary:hover) {
+    filter: brightness(1.08);
+  }
+  .workflow-dialogs :global(.workflow-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>

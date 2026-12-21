@@ -6,7 +6,14 @@ try {localStorage.setItem('vector-studio-settings-v1','{"guideOnStartup":false}'
 btn('Samples').click();btn('Laser tag sample').click();btn('Repeat').click();
 const angle=btn('Rotation angle slider');assert(angle?.type==='range'&&btn('Rotation angle').type==='number','slider plus exact number');
 change(angle,45);assert(btn('Rotation angle').value==='45'&&q('.vs-graphic .vs-ghost')?.getAttribute('transform').includes('rotate(45)'),'slider updates exact number and preview');
+const wheel=where=>where.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}));
+assert(!wheel(angle.closest('.vs-param').firstElementChild)&&btn('Rotation angle').value==='45.5','wheel over row edits slider value');
+assert(!wheel(btn('Rotation angle'))&&btn('Rotation angle').value==='46','wheel on exact number uses slider step');
+assert(wheel(q('.vs-repeat .vs-param-summary')),'wheel outside a control can scroll normally');
 change(btn('Rotation angle'),'-12.5');assert(Number(angle.value)===-12.5&&q('.vs-graphic .vs-ghost')?.getAttribute('transform').includes('rotate(-12.5)'),'exact values update slider and preview');
+angle.closest('.vs-param').dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));
+assert(btn('Rotation angle').value==='30','double-click resets inspector value');
+change(angle,75);btn('Reset Rotation angle').click();assert(angle.value==='30','reset icon restores value and updates slider');
 assert(!q('.vs-repeat details').open,'advanced details closed by default');
 btn('Mirrored branches').click();assert(ed.querySelectorAll('.vs-graphic .vs-ghost').length===2,'mirrored segmented control');
 btn('Preview copies').click();assert(!q('.vs-graphic .vs-ghost'),'preview toggle works');

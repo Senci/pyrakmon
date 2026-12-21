@@ -1,0 +1,1025 @@
+<script lang="ts">
+  import { onMount, tick } from "svelte";
+  import Canvas from "../canvas/Canvas.svelte";
+  import { editable } from "../canvas/scene";
+  import { groupSelection } from "../document/grouping";
+  import {
+    bindSelection,
+    selectionPaths,
+    type ElementPath,
+    type SnapshotSelection,
+  } from "../document/selection";
+  import {
+    createSession,
+    undo,
+    type DocumentSession,
+    type DocumentSnapshot,
+  } from "../document/session";
+  import {
+    parseSVG,
+    makeMandala,
+    mandalaDefaults,
+    rosetteSeed,
+    SAMPLE,
+    readSnapshot,
+    snapshotSVG,
+  } from "../document/svg";
+  import FileWorkflows from "../file-workflows/FileWorkflows.svelte";
+  import {
+    downloadSvgCopy,
+    type FileChange,
+    type SvgCopy,
+  } from "../file-workflows/workflows";
+  import BooleanControls from "../geometry/BooleanControls.svelte";
+  import type { BooleanOperation } from "../geometry/operations";
+  import { applyBooleanSelection } from "../geometry/svg-command";
+  import Inspector, {
+    type InspectorPanel,
+  } from "../inspector/Inspector.svelte";
+  import EditorShell from "../shell/EditorShell.svelte";
+  import Icon from "../ui/Icon.svelte";
+  import { arrows, guideGroups, shortcut, tools } from "./commands";
+
+  let {
+    saveCopy = downloadSvgCopy,
+    hostReservedUndo = false,
+  }: { saveCopy?: (copy: SvgCopy) => void; hostReservedUndo?: boolean } =
+    $props();
+  type Tool = (typeof tools)[number][0];
+  function sample(name: "rosette" | "tag") {
+    if (name === "tag")
+      return {
+        snapshot: snapshotSVG("sample-tag.svg", parseSVG(SAMPLE)),
+        path: [0],
+      };
+    const result = makeMandala(parseSVG(rosetteSeed), [3], mandalaDefaults);
+    return {
+      snapshot: snapshotSVG("rosette.svg", result.svg),
+      path: result.path,
+    };
+  }
+  const initial = sample("rosette");
+  const startingSession = createSession(initial.snapshot);
+  let session = $state.raw(startingSession);
+  let selection = $state.raw<SnapshotSelection | null>(
+    bindSelection(startingSession.committed, [initial.path]),
+  );
+  let tool = $state<Tool>("select");
+  let panel = $state<InspectorPanel>("style");
+  let leftOpen = $state(true),
+    rightOpen = $state(true);
+  let compact = $state(false);
+  let leftWidth = $state(0),
+    rightWidth = $state(0);
+  let canvas: ReturnType<typeof Canvas>;
+  let shell: ReturnType<typeof EditorShell>;
+  let inspector: ReturnType<typeof Inspector>;
+  let files: ReturnType<typeof FileWorkflows>;
+  import ThemeSettings from "../theme/ThemeSettings.svelte";
+  import { restore } from "../theme/palette";
+  let colors = $state(restore());
+  let settings: HTMLDialogElement;
+  let status = $state("SVG document");
+  let statusError = $state(false);
+  let samplesOpen = $state(false);
+  let samplesTrigger: HTMLButtonElement;
+  let samplesMenu: HTMLSpanElement;
+  let space = $state(false);
+  let shift = $state(false);
+  let centerResize = $state(false);
+  let drillDown = $state(false);
+  const gestureHint = $derived.by(() => {
+    if (space) return paths.length ? "Drag to move selection" : "Drag to pan";
+    if (tool === "hand") return "Drag to pan";
+    if (tool === "node")
+      return shift
+        ? "Click to toggle a node · Drag to extend selection"
+        : "Drag nodes or handles · Shift to extend selection";
+    if (tool !== "select")
+      return shift
+        ? "Drag to draw proportionally"
+        : "Drag to draw · Shift for proportions";
+    if (centerResize)
+      return shift ? "Resize proportionally from center" : "Resize from center";
+    if (drillDown) return "Click to select inside a group";
+    if (shift)
+      return "Click to toggle selection · Drag at 45° steps · Resize proportionally";
+    return "Shift-click to toggle selection · Space-drag to move or pan";
+  });
+  let zoom = $state(1);
+  let repeatPreview = $state.raw<{
+    snapshot: DocumentSnapshot;
+    paths: readonly ElementPath[];
+  } | null>(null);
+  let ghosts = $derived(
+    repeatPreview && repeatPreview.snapshot === session.draft?.preview
+      ? repeatPreview.paths
+      : [],
+  );
+  const preferenceKey = "pyrakmon.editor.v1";
+  const defaults = {
+    grid: true,
+    artboard: true,
+    hints: true,
+    shortcuts: true,
+    preflight: false,
+    opacity: 56,
+  };
+  const toggles = [
+    ["grid", "Show grid"],
+    ["artboard", "Show artboard"],
+    ["hints", "Show shortcut hints"],
+    ["shortcuts", "Keyboard shortcuts enabled"],
+    ["preflight", "Review laser preflight before export"],
+  ] as const;
+  function loadPreferences() {
+    const next = { ...defaults };
+    try {
+      const stored = JSON.parse(localStorage.getItem(preferenceKey) ?? "{}");
+      for (const [key] of toggles)
+        if (typeof stored?.[key] === "boolean") next[key] = stored[key];
+      if (
+        typeof stored?.opacity === "number" &&
+        Number.isFinite(stored.opacity)
+      )
+        next.opacity = Math.max(35, Math.min(92, stored.opacity));
+    } catch {
+      /* Unavailable or malformed preferences do not block editing. */
+    }
+    return next;
+  }
+  let prefs = $state(loadPreferences());
+  function savePreferences() {
+    try {
+      localStorage.setItem(preferenceKey, JSON.stringify(prefs));
+    } catch {
+      /* storage optional */
+    }
+  }
+  function report(message: string, error = false) {
+    status = message;
+    statusError = error;
+  }
+  const root = $derived(readSnapshot(session.committed));
+  const paths = $derived(
+    selection ? (selectionPaths(session.committed, selection) ?? []) : [],
+  );
+  const selectionUndo = new WeakMap<
+    DocumentSnapshot,
+    { paths: readonly ElementPath[]; message: string }
+  >();
+  let booleanFeedback = $state.raw<{
+    selection: SnapshotSelection;
+    message: string;
+  } | null>(null);
+  const booleanMessage = $derived(
+    booleanFeedback &&
+      booleanFeedback.selection === selection &&
+      selection.snapshot === session.committed
+      ? booleanFeedback.message
+      : "",
+  );
+  const layers = $derived.by(() => {
+    const typeIcons = {
+      svg: "file",
+      g: "group",
+      path: "spline",
+      circle: "circle",
+      ellipse: "oval",
+      rect: "square",
+      line: "line",
+      polyline: "shape-2",
+      polygon: "pentagon",
+    } as const;
+    const result: {
+      path: ElementPath;
+      label: string;
+      key: string;
+      icon: (typeof typeIcons)[keyof typeof typeIcons] | "flower";
+    }[] = [];
+    function walk(node: Element, path: ElementPath) {
+      if (path.length && !editable(root, path)) return;
+      result.push({
+        path,
+        icon: node.hasAttribute("data-vs-mandala")
+          ? "flower"
+          : (typeIcons[node.localName as keyof typeof typeIcons] ?? "file"),
+        key: path.join("."),
+        label: node.hasAttribute("data-vs-mandala")
+          ? "Mandala"
+          : path.length
+            ? node.id || node.localName
+            : "Document",
+      });
+      if (node.hasAttribute("data-vs-mandala")) {
+        const seed = node.firstElementChild?.firstElementChild;
+        if (seed) walk(seed, [...path, 0, 0]);
+      } else
+        Array.from(node.children).forEach((child, i) =>
+          walk(child, [...path, i]),
+        );
+    }
+    walk(root, []);
+    return result;
+  });
+  const selected = $derived(new Set(paths.map((path) => path.join("."))));
+  const dimensions = $derived(
+    [root.getAttribute("width"), root.getAttribute("height")]
+      .filter(Boolean)
+      .join(" × "),
+  );
+  function cancelEdit() {
+    canvas?.cancel();
+    inspector?.cancel();
+  }
+  function focusCanvas() {
+    canvas?.focus();
+  }
+  onMount(focusCanvas);
+  function setTool(next: Tool) {
+    cancelEdit();
+    tool = next;
+    focusCanvas();
+  }
+  function selectLayer(path: ElementPath) {
+    cancelEdit();
+    canvas?.select([path]);
+  }
+  function showPanel(next: InspectorPanel) {
+    if (panel !== next) inspector?.cancel();
+    panel = next;
+    rightOpen = true;
+    focusCanvas();
+  }
+  function updateInspector(
+    next: DocumentSession,
+    nextSelection?: SnapshotSelection | null,
+    preview?: readonly ElementPath[],
+  ) {
+    session = next;
+    if (nextSelection !== undefined) selection = nextSelection;
+    repeatPreview =
+      preview && next.draft
+        ? { snapshot: next.draft.preview, paths: preview }
+        : null;
+  }
+  async function acceptDocument(next: DocumentSession, change: FileChange) {
+    cancelEdit();
+    const prior = paths;
+    session = next;
+    selection =
+      change === "resize" && prior.length
+        ? bindSelection(next.committed, prior)
+        : null;
+    await tick();
+    canvas?.fit();
+  }
+  function loadSample(name: "rosette" | "tag") {
+    cancelEdit();
+    const next = sample(name);
+    session = createSession(next.snapshot);
+    selection = bindSelection(session.committed, [next.path]);
+    samplesOpen = false;
+    canvas?.fit();
+    focusCanvas();
+    report("SVG document");
+  }
+  function runBoolean(operation: BooleanOperation) {
+    const operands = selection;
+    if (!operands || session.draft || canvas?.isGestureActive()) return;
+    const result = applyBooleanSelection(session, operands, operation);
+    if (result.status !== "applied") {
+      booleanFeedback = { selection: operands, message: result.reason };
+      report(result.reason, result.status === "rejected");
+      return;
+    }
+    selectionUndo.set(result.session.committed, {
+      paths: operands.paths,
+      message: "Undid Boolean edit; operands selected",
+    });
+    session = result.session;
+    selection = result.selection;
+    const label = operation[0].toUpperCase() + operation.slice(1);
+    const count = result.selection.paths.length;
+    const message = count
+      ? `${label}: ${count} ${count === 1 ? "result" : "results"} selected. Undo restores operands.`
+      : `${label}: no filled area remains. Undo restores operands.`;
+    booleanFeedback = { selection: result.selection, message };
+    report(message);
+    if (count < 2) focusCanvas();
+  }
+  function groupObjects() {
+    const operands = selection;
+    const result = groupSelection(session, operands);
+    if (result.status === "rejected" || !operands) {
+      if (result.status === "rejected") report(result.reason, true);
+      return;
+    }
+    selectionUndo.set(result.session.committed, {
+      paths: operands.paths,
+      message: "Undid grouping; original objects selected",
+    });
+    session = result.session;
+    selection = result.selection;
+    booleanFeedback = null;
+    report(
+      `Grouped ${operands.paths.length} objects. Undo restores the original selection.`,
+    );
+    focusCanvas();
+  }
+  function undoEdit() {
+    cancelEdit();
+    const previousSelection = selectionUndo.get(session.committed);
+    const next = undo(session);
+    if (next !== session) {
+      session = next;
+      if (previousSelection) {
+        selection = bindSelection(next.committed, previousSelection.paths);
+        booleanFeedback = null;
+        report(previousSelection.message);
+      } else report("Undid last change");
+    }
+    focusCanvas();
+  }
+  function openSize() {
+    cancelEdit();
+    files?.openDocumentSize();
+  }
+  function clearModifiers() {
+    space = shift = centerResize = drillDown = false;
+  }
+  function readModifiers(event: KeyboardEvent) {
+    shift = event.shiftKey;
+    centerResize = event.ctrlKey || event.metaKey;
+    drillDown = event.altKey;
+  }
+  function keyUp(event: KeyboardEvent) {
+    if (event.code === "Space") space = false;
+    readModifiers(event);
+  }
+  function keyDown(event: KeyboardEvent) {
+    if (samplesOpen && event.key === "Escape" && !event.defaultPrevented) {
+      samplesOpen = false;
+      samplesTrigger.focus();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
+    if (!prefs.shortcuts) return;
+    const onStage =
+      event.target instanceof Element &&
+      event.target.hasAttribute("data-pyrakmon-canvas");
+    const command = shortcut(event, onStage);
+    if (onStage && !event.isComposing) readModifiers(event);
+    if (!command || canvas?.isGestureActive()) return;
+    if (event.repeat && command !== "zoom") {
+      event.preventDefault();
+      return;
+    }
+    let handled = true;
+    switch (command) {
+      case "select":
+      case "node":
+      case "hand":
+      case "rect":
+      case "ellipse":
+        setTool(command);
+        break;
+      case "step":
+      case "stepObject": {
+        inspector?.cancel();
+        handled = !!canvas?.navigate(
+          event.key.toLowerCase() === "q" ? -1 : 1,
+          command === "stepObject",
+        );
+        if (handled)
+          void tick().then(() =>
+            app
+              .querySelector('.layers button[aria-pressed="true"]')
+              ?.scrollIntoView({ block: "nearest" }),
+          );
+        break;
+      }
+      case "layers":
+        leftOpen = !leftOpen;
+        focusCanvas();
+        break;
+      case "inspector":
+        rightOpen = !rightOpen;
+        focusCanvas();
+        break;
+      case "clear":
+        cancelEdit();
+        canvas?.select([]);
+        setTool("select");
+        break;
+      case "corner":
+      case "smooth":
+      case "symmetric":
+      case "toggle":
+      case "delete":
+        handled = !!canvas?.nodeCommand(command);
+        break;
+      case "nudge": {
+        const [dx, dy] = arrows[event.key as keyof typeof arrows];
+        const amount = event.shiftKey ? 10 : 1;
+        handled =
+          tool === "node" && !!canvas?.nudgeNode(dx * amount, dy * amount);
+        break;
+      }
+      case "undo":
+        undoEdit();
+        break;
+      case "group":
+        groupObjects();
+        break;
+      case "repeat":
+      case "mandala":
+        showPanel(command);
+        break;
+      case "apply":
+        handled = rightOpen && panel === "repeat" && !!inspector?.applyRepeat();
+        if (handled) focusCanvas();
+        break;
+      case "space":
+        space = true;
+        break;
+      case "zoom":
+        canvas?.zoomBy(event.key === "-" ? 1 / 1.2 : 1.2);
+        break;
+      case "fit":
+        canvas?.fit();
+        break;
+      case "grid":
+        prefs.grid = !prefs.grid;
+        savePreferences();
+        break;
+      case "open":
+        files?.openSvg();
+        break;
+      case "export":
+        files?.exportSvg();
+        break;
+      case "size":
+        openSize();
+        break;
+      case "laser":
+        files?.openLaserPrep();
+        break;
+      case "settings":
+        settings.showModal();
+        break;
+      case "guide":
+        void shell?.toggleGuide();
+        break;
+    }
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }
+  let app: HTMLDivElement;
+</script>
+
+<svelte:window
+  onblur={clearModifiers}
+  onkeyup={keyUp}
+  onpointerdown={(event) => {
+    if (
+      samplesOpen &&
+      event.target instanceof Node &&
+      !samplesMenu.contains(event.target)
+    )
+      samplesOpen = false;
+  }}
+/>
+<!-- svelte-ignore a11y_no_static_element_interactions (delegate keyboard shortcuts only inside the editor) -->
+<div
+  class="editor"
+  style:--vs-panel={colors.panel}
+  style:--vs-text={colors.text}
+  style:--vs-muted={colors.muted}
+  style:--vs-accent={colors.accent}
+  style:--vs-canvas-accent={colors.accent}
+  style:--vs-canvas-surface={colors.panel}
+  style:--vs-canvas-ink={colors.text}
+  style:--vs-canvas-muted={colors.muted}
+  bind:this={app}
+  onkeydown={keyDown}
+  onfocusout={(event) => {
+    if (
+      !(event.relatedTarget instanceof Element) ||
+      !event.relatedTarget.hasAttribute("data-pyrakmon-canvas")
+    )
+      clearModifiers();
+  }}
+>
+  <EditorShell
+    bind:this={shell}
+    title="Pyrakmon"
+    status={statusError ? `Error: ${status}` : status}
+    embedded
+    shortcuts={prefs.shortcuts}
+    panelOpacity={prefs.opacity}
+    bind:leftOpen
+    bind:rightOpen
+    bind:compact
+    bind:leftWidth
+    bind:rightWidth
+    {focusCanvas}
+  >
+    {#snippet toolbar()}
+      <div class="tool-group" role="group" aria-label="Drawing tools">
+        {#each tools as [id, label, icon, key] (id)}
+          <button
+            aria-label={label}
+            aria-pressed={tool === id}
+            title={`${label} (${key})`}
+            onclick={() => setTool(id)}
+          >
+            <Icon name={icon} />
+            {#if prefs.hints && prefs.shortcuts}<kbd aria-hidden="true">
+                {key}
+              </kbd>{/if}
+          </button>
+        {/each}
+      </div>
+      <div
+        class="tool-group actions"
+        role="group"
+        aria-label="Document actions"
+      >
+        <button
+          aria-label="Undo"
+          title="Undo (Z)"
+          disabled={!session.history.length}
+          onclick={undoEdit}
+        >
+          <Icon name="undo-2" />
+        </button>
+        <button
+          aria-label="Repeat panel"
+          title="Repeat (R)"
+          aria-pressed={rightOpen && panel === "repeat"}
+          onclick={() =>
+            showPanel(rightOpen && panel === "repeat" ? "style" : "repeat")}
+        >
+          <Icon name="copy" />
+        </button>
+        <span class="sample-menu" bind:this={samplesMenu}>
+          <button
+            bind:this={samplesTrigger}
+            aria-label="Samples"
+            aria-expanded={samplesOpen}
+            title="Samples"
+            onclick={() => (samplesOpen = !samplesOpen)}
+          >
+            <Icon name="images" />
+          </button>
+          {#if samplesOpen}<span class="samples">
+              <button onclick={() => loadSample("rosette")}>
+                Rosette sample
+              </button>
+              <button onclick={() => loadSample("tag")}>
+                Laser tag sample
+              </button>
+            </span>{/if}
+        </span>
+        <button
+          aria-label="Open SVG"
+          title="Open SVG (Shift E)"
+          onclick={() => files.openSvg()}
+        >
+          <Icon name="folder-open" />
+        </button>
+        <button
+          aria-label="Document size"
+          title="Document size (D)"
+          onclick={openSize}
+        >
+          <Icon name="scan-line" />
+        </button>
+        <button
+          aria-label="Laser Prep"
+          title="Read-only Laser Prep (Shift G)"
+          onclick={() => files.openLaserPrep()}
+        >
+          <Icon name="crosshair" />
+        </button>
+        <button
+          aria-label="Export SVG copy"
+          title="Export SVG copy (E)"
+          onclick={() => files.exportSvg()}
+        >
+          <Icon name="download" />
+        </button>
+        <button
+          aria-label="Settings"
+          title="Settings (,)"
+          onclick={() => settings.showModal()}
+        >
+          <Icon name="settings" />
+        </button>
+      </div>
+    {/snippet}
+    {#snippet left()}
+      <section class="layers" aria-label="Layers">
+        {#each layers as layer (layer.key)}
+          <button
+            type="button"
+            title={layer.label}
+            aria-pressed={selected.has(layer.key)}
+            style:--depth={Math.min(5, layer.path.length)}
+            onclick={() => selectLayer(layer.path)}
+          >
+            <Icon name={layer.icon} size={15} />
+            <span>{layer.label}</span>
+          </button>
+        {/each}
+      </section>
+    {/snippet}
+    {#snippet right()}
+      {#if rightOpen && (paths.length > 1 || booleanMessage)}
+        <section class="boolean-panel" aria-label="Boolean geometry">
+          <h3>Boolean fill</h3>
+          <small>
+            Select closed shapes with a solid fill or outline under the same SVG
+            parent. Strokes are not preserved; linked patterns and open paths
+            are unsupported.
+          </small>
+          <BooleanControls
+            selectionCount={paths.length}
+            disabledReason={session.draft
+              ? "Finish or cancel the current edit first."
+              : ""}
+            message={booleanMessage}
+            onoperation={runBoolean}
+          />
+        </section>
+      {/if}
+      <Inspector
+        bind:this={inspector}
+        {session}
+        {selection}
+        {panel}
+        active={rightOpen}
+        onPanelChange={(value) => (panel = value)}
+        onResetPivot={() => canvas?.resetPivot()}
+        onUpdate={updateInspector}
+      />
+    {/snippet}
+    {#snippet guideContent()}
+      {#each guideGroups as { group, entries } (group)}
+        <h3>{group}</h3>
+        <dl>
+          {#each entries as { keys, label, command } (keys)}<div>
+              <dt>{label}</dt>
+              <dd>
+                <kbd>{hostReservedUndo && command === "undo" ? "Z" : keys}</kbd>
+              </dd>
+            </div>{/each}
+        </dl>
+      {/each}
+    {/snippet}
+    {#snippet footer()}
+      <span
+        class="document"
+        title={`${session.committed.name} · ${dimensions}`}
+      >
+        <span class="filename">{session.committed.name}</span>
+        <span class="dimensions">{dimensions}</span>
+      </span>
+      {#if prefs.hints && prefs.shortcuts}<span
+          class="hints"
+          title={gestureHint}
+        >
+          {gestureHint}
+        </span>{/if}
+      <div class="zoom-controls">
+        <button aria-label="Zoom out" onclick={() => canvas.zoomBy(1 / 1.2)}>
+          <Icon name="minus" size={14} />
+        </button>
+        <span title="Zoom relative to fit">
+          {zoom === 1 ? "Fit" : `${Math.round(zoom * 100)}% of fit`}
+        </span>
+        <button aria-label="Zoom in" onclick={() => canvas.zoomBy(1.2)}>
+          <Icon name="plus" size={14} />
+        </button>
+        <button aria-label="Fit canvas" onclick={() => canvas.fit()}>
+          <Icon name="maximize" size={14} />
+        </button>
+      </div>
+    {/snippet}
+    <div
+      class="viewport"
+      role="presentation"
+      ondragover={(event) => files.dragOver(event)}
+      ondrop={(event) => files.dropSvg(event)}
+      onpointerdowncapture={() => inspector?.cancel()}
+    >
+      <Canvas
+        bind:this={canvas}
+        bind:session
+        bind:selection
+        bind:tool
+        bind:zoom
+        shortcuts={false}
+        grid={prefs.grid}
+        artboard={prefs.artboard}
+        leftInset={!compact && leftOpen ? leftWidth : 0}
+        rightInset={!compact && rightOpen ? rightWidth : 0}
+        repeatGhosts={ghosts}
+        temporaryPan={space}
+        constrain={shift}
+        {report}
+      />
+    </div>
+  </EditorShell>
+  <FileWorkflows
+    bind:this={files}
+    {session}
+    onSession={acceptDocument}
+    onSelect={(next) => (selection = next)}
+    showControls={false}
+    preflightBeforeExport={prefs.preflight}
+    onStatus={report}
+    onExport={saveCopy}
+  />
+  <dialog bind:this={settings} aria-label="Settings">
+    <header>
+      <h2>Settings</h2>
+      <button onclick={() => settings.close()}>Close settings</button>
+    </header>
+    <div class="settings-grid">
+      <section>
+        <h3>Workspace</h3>
+        <label>
+          Panel opacity <input
+            type="range"
+            min="35"
+            max="92"
+            bind:value={prefs.opacity}
+            oninput={savePreferences}
+          />
+        </label>
+        {#each toggles as [id, label] (id)}
+          <label>
+            <input
+              type="checkbox"
+              bind:checked={prefs[id]}
+              onchange={savePreferences}
+            />
+            {label}
+          </label>
+        {/each}
+      </section>
+      <ThemeSettings bind:colors />
+    </div>
+  </dialog>
+</div>
+
+<style>
+  .boolean-panel {
+    display: grid;
+    gap: 6px;
+    padding-block-end: 10px;
+    margin-block-end: 10px;
+    border-block-end: 1px solid #ffffff24;
+  }
+  .boolean-panel h3 {
+    margin: 0;
+    font-size: inherit;
+  }
+  .boolean-panel :global(small) {
+    color: var(--vs-muted);
+  }
+  .boolean-panel :global(button) {
+    padding: 3px 6px;
+    min-height: 28px;
+    border: 1px solid #ffffff24;
+    border-radius: 5px;
+  }
+  .boolean-panel :global(p:empty) {
+    display: none;
+  }
+  .tool-group {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: center;
+    min-width: 0;
+    align-items: center;
+    gap: 2px;
+  }
+  .tool-group button {
+    position: relative;
+  }
+  .tool-group kbd {
+    position: absolute;
+    right: 2px;
+    bottom: 1px;
+    font:
+      9px ui-monospace,
+      monospace;
+    color: var(--vs-muted);
+  }
+  @container (min-width: 560px) {
+    .tool-group.actions {
+      border-left: 1px solid #ffffff24;
+      padding-left: 6px;
+    }
+  }
+  @container (width < 560px) {
+    .tool-group {
+      justify-content: space-between;
+    }
+    .tool-group.actions {
+      grid-column: 1/-1;
+      grid-row: 2;
+    }
+  }
+  .zoom-controls button {
+    display: inline-grid;
+    place-items: center;
+    min-width: 26px;
+    min-height: 26px;
+  }
+  .editor,
+  .viewport {
+    width: 100%;
+    height: 100%;
+    position: relative;
+  }
+  dialog h2 {
+    font-size: 15px;
+    margin: 0 0 8px;
+  }
+  .layers button {
+    display: grid;
+    grid-template-columns: 15px minmax(0, 1fr);
+    align-items: center;
+    gap: 7px;
+    width: 100%;
+    padding: 5px 6px 5px calc(7px + var(--depth) * 9px);
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+  }
+  .layers button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .layers button:hover {
+    background: #ffffff10;
+  }
+
+  .layers button[aria-pressed="true"] {
+    background: #0003;
+    color: var(--vs-accent);
+    box-shadow: inset 3px 0 var(--vs-accent);
+  }
+  .document {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+    align-items: baseline;
+    order: -1;
+  }
+  .filename {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--vs-text);
+    font-weight: 600;
+  }
+  .dimensions {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .hints {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .zoom-controls {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-shrink: 0;
+  }
+  .sample-menu {
+    position: relative;
+  }
+  .samples {
+    z-index: 1;
+    position: absolute;
+    top: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 126px;
+    background: var(--vs-panel);
+    border: 1px solid #ffffff24;
+    border-radius: 8px;
+    padding: 4px;
+  }
+  .samples button {
+    display: block;
+    text-align: left;
+  }
+  dl {
+    margin: 0;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  dd {
+    margin: 0;
+    white-space: nowrap;
+  }
+  dialog {
+    color: var(--vs-text);
+    background: var(--vs-panel);
+    border: 1px solid #ffffff40;
+    border-radius: 12px;
+    padding: 0 12px 12px;
+    box-sizing: border-box;
+    width: min(620px, calc(100% - 24px), calc(100cqw - 24px));
+    max-width: none;
+    max-height: 90%;
+    font:
+      14px system-ui,
+      sans-serif;
+    accent-color: var(--vs-accent);
+    color-scheme: dark;
+  }
+  .editor {
+    container-type: inline-size;
+  }
+  .settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr));
+    gap: 20px;
+    margin-bottom: 16px;
+  }
+  dialog :global(button) {
+    border: 1px solid #ffffff40;
+    border-radius: 6px;
+    color: inherit;
+    background: #ffffff0b;
+    min-height: 34px;
+    padding: 4px 9px;
+    cursor: pointer;
+    font: inherit;
+    font-size: 13px;
+  }
+  dialog :global(button:disabled) {
+    opacity: 0.5;
+    cursor: default;
+  }
+  dialog :global(button:hover) {
+    border-color: var(--vs-accent);
+  }
+  dialog :global(:focus-visible) {
+    outline: 2px solid var(--vs-accent);
+    outline-offset: 1px;
+  }
+  dialog header {
+    position: sticky;
+    top: 0;
+    background: var(--vs-panel);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 0;
+    margin-bottom: 14px;
+    border-bottom: 1px solid #ffffff30;
+    z-index: 1;
+  }
+  dialog h2,
+  dialog h3 {
+    margin: 0;
+  }
+  dialog label {
+    display: block;
+    margin: 14px 0;
+  }
+  dialog::backdrop {
+    background: #0008;
+  }
+  @container (max-width: 800px) {
+    .document {
+      display: none;
+    }
+  }
+  @container (max-width: 380px) {
+    .dimensions {
+      display: none;
+    }
+  }
+</style>

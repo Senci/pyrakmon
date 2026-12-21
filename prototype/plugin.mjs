@@ -154,6 +154,77 @@ function dragCurve(curve,{index,slot},x,y){
 }
 const curveText=curve=>curve.map(c=>c.k+c.v.join(' ')).join(' ');
 
+const anchorPoint=c=>c.v.slice(-2);
+const lerpPoint=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const copyCurve=curve=>curve.map(({k,v})=>({k,v:[...v]}));
+function segmentPoints(curve,index){
+  const c=curve[index], prev=curve[index-1];
+  if(!prev||prev.k==='Z'||!['L','Q','C'].includes(c?.k))return null;
+  const points=[anchorPoint(prev)];for(let j=0;j<c.v.length;j+=2)points.push(c.v.slice(j,j+2));
+  return points;
+}
+function splitControls(points,t){
+  const left=[points[0]],right=[points.at(-1)];
+  while(points.length>1){points=points.slice(1).map((b,i)=>lerpPoint(points[i],b,t));left.push(points[0]);right.unshift(points.at(-1));}
+  return [left,right];
+}
+function splitCurve(curve,index,t){
+  const points=segmentPoints(curve,index);if(!points||!(t>0&&t<1)||curve.length>=600)throw Error('Choose a line or Bézier segment with room for another node.');
+  const next=copyCurve(curve);next.splice(index,1,...splitControls(points,t).map(p=>({k:curve[index].k,v:p.slice(1).flat()})));return next;
+}
+function nodeNeighbors(curve,index){
+  let a=index,b=index+1;
+  if(curve[index]?.k==='M'){
+    let end=b;while(curve[end]&&!['M','Z'].includes(curve[end].k))end++;
+    if(curve[end]?.k!=='Z'||end<=b||!samePoint(anchorPoint(curve[index]),anchorPoint(curve[end-1])))return null;
+    a=end-1;
+  }
+  if(!segmentPoints(curve,a)||!segmentPoints(curve,b))return null;
+  return [a,b];
+}
+function cubicSegment(curve,index){
+  const p=segmentPoints(curve,index), a=p[0], b=p.at(-1);
+  if(p.length===4)return p;
+  return p.length===3?[a,lerpPoint(a,p[1],2/3),lerpPoint(b,p[1],2/3),b]:[a,lerpPoint(a,b,1/3),lerpPoint(a,b,2/3),b];
+}
+function changeNode(curve,index,kind){
+  const neighbors=nodeNeighbors(curve,index);if(!neighbors)throw Error('Select a node between two line or Bézier segments.');
+  const [a,b]=neighbors, incoming=cubicSegment(curve,a), outgoing=cubicSegment(curve,b), p=incoming[3];
+  const next=copyCurve(curve);
+  if(kind==='corner'){incoming[2]=p;outgoing[1]=p;}
+  else{
+    let dx=outgoing[1][0]-incoming[2][0],dy=outgoing[1][1]-incoming[2][1];
+    if(Math.hypot(dx,dy)<1e-9){dx=outgoing[3][0]-incoming[0][0];dy=outgoing[3][1]-incoming[0][1];}
+    const length=Math.hypot(dx,dy);if(!length)throw Error('Coincident points have no tangent direction.');
+    let ai=Math.hypot(p[0]-incoming[2][0],p[1]-incoming[2][1])||Math.hypot(p[0]-incoming[0][0],p[1]-incoming[0][1])/3;
+    let bi=Math.hypot(p[0]-outgoing[1][0],p[1]-outgoing[1][1])||Math.hypot(p[0]-outgoing[3][0],p[1]-outgoing[3][1])/3;
+    if(kind==='symmetric')ai=bi=(ai+bi)/2;
+    incoming[2]=[p[0]-dx/length*ai,p[1]-dy/length*ai];outgoing[1]=[p[0]+dx/length*bi,p[1]+dy/length*bi];
+  }
+  next[a]={k:'C',v:incoming.slice(1).flat()};next[b]={k:'C',v:outgoing.slice(1).flat()};return next;
+}
+function subpathRange(curve,index){
+  if(!curve[index]||curve[index].k==='Z')return null;
+  let from=index;while(from>0&&!['M','Z'].includes(curve[from].k))from--;
+  if(curve[from].k!=='M')return null;
+  let end=index+1;while(curve[end]&&!['M','Z'].includes(curve[end].k))end++;
+  return {from,end,closed:curve[end]?.k==='Z'};
+}
+function toggleSubpath(curve,index){
+  const range=subpathRange(curve,index);
+  if(!range||range.end-range.from<2)throw Error('Select a subpath with at least two nodes.');
+  const next=copyCurve(curve);
+  if(range.closed)next.splice(range.end,1);else next.splice(range.end,0,{k:'Z',v:[]});
+  return next;
+}
+function removeCurveNode(curve,index){
+  if(index<1||!segmentPoints(curve,index)||!segmentPoints(curve,index+1))throw Error('Select an interior line or Bézier node.');
+  const next=copyCurve(curve), end=anchorPoint(curve[index+1]);
+  const merged=curve[index].k==='L'&&curve[index+1].k==='L'?{k:'L',v:end}:
+    {k:'C',v:[...cubicSegment(curve,index)[1],...cubicSegment(curve,index+1)[2],...end]};
+  next.splice(index,2,merged);return next;
+}
+
 const mandalaDefaults={copies:12,rings:1,phase:0,ratio:.70,twist:15,cx:60,cy:60};
 function patternPath(root,path){for(let i=path.length;i>0;i--){const p=path.slice(0,i);if(nodeAt(root,p)?.hasAttribute('data-vs-mandala'))return p;}return null;}
 function validateMandala(o){
@@ -257,6 +328,7 @@ function artBox(svg){
   return [0,0,length('width')||300,length('height')||150];
 }
 const icons={
+ reset:'M4 10h5M4 10V5m0 5a8 8 0 1 1 2 9',corner:'M4 18 12 6l8 12M10 4h4v4h-4Z',smooth:'M3 18c5 0 6-12 10-12s5 5 8 5',symmetric:'M4 16h16M8 8l-4 4 4 4m8-8 4 4-4 4',curveAdd:'M12 5v14M5 12h14',curveRemove:'M5 12h14',curveClose:'M12 4a8 8 0 1 1-.01 0M10 2h4v4h-4Z',
  node:'M5 19C5 7 19 17 19 5M3 17h4v4H3ZM17 3h4v4h-4Z',collapseLeft:'m14 5-7 7 7 7',collapseRight:'m10 5 7 7-7 7',
  gear:'M10 3h4l1 3 3 1 3 3-1 2 1 2-3 3-3 1-1 3h-4l-1-3-3-1-3-3 1-2-1-2 3-3 3-1Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0Z',laser:'M15.5 15.5 21 21M18 10.5A7.5 7.5 0 1 1 3 10.5a7.5 7.5 0 0 1 15 0ZM7 10l2 2 4-4',
  help:'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM9.1 9a3 3 0 1 1 4.5 2.6c-1.1.6-1.6 1.1-1.6 2.4m0 3h.01',open:'M3 19V5h7l2 3h9v3 M3 19l4-8h15l-4 8Z',save:'M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5',
@@ -270,7 +342,22 @@ function mountStudio(root) {
   function icon(key){const s=doc.createElementNS(NS,'svg'), p=doc.createElementNS(NS,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('aria-hidden','true');p.setAttribute('d',icons[key]);s.append(p);return s;}
   function button(label,key,fn,caption=''){const b=el('button','','vs-button');b.type='button'; b.title=label;b.setAttribute('aria-label',label);if(key)b.append(icon(key));if(caption)b.append(el('span',caption));b.onclick=fn;return b;}
   const pressed=(b,val)=>b.setAttribute('aria-pressed',String(val));
-  const style=el('style',VS_CSS); root.classList.add('vector-studio');
+  const style=el('style',VS_CSS+`
+    .vector-studio .vs-node-tools{position:absolute;z-index:3;bottom:47px;left:50%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:3px;padding:4px;width:max-content;max-width:calc(100% - 20px)}
+    .vector-studio .vs-node-tools button{font-size:11px;padding-inline:7px}
+    .vector-studio .vs-node-hint{min-width:0;margin-inline:6px;color:var(--vs-muted);font-size:11px}
+    .vector-studio .vs-param-reset.vs-button{min-width:24px;min-height:24px;padding:3px;color:var(--vs-muted)}
+    .vector-studio .vs-param-reset.vs-button svg{width:13px;height:13px}
+    .vector-studio .vs-param-meta{display:flex;align-items:center;gap:3px}
+    .vector-studio .vs-stroke .vs-param-meta>.vs-field{flex:1}
+    .vector-studio .vs-edit-overlay .vs-active-anchor{fill:#fff0a5;stroke:#443508;stroke-width:2}
+    .vector-studio .vs-origin-ring{fill:#172324;stroke:#ffd27f;stroke-width:1.5}
+    .vector-studio .vs-origin-cross{fill:none;stroke:#ffd27f;stroke-width:1.25;pointer-events:none}
+    .vector-studio .vs-edit-overlay .vs-pivot-hit{fill:transparent;pointer-events:all;cursor:grab}
+    .vector-studio .vs-stage[data-space=true] .vs-edit-overlay .vs-pivot-hit{pointer-events:none}
+    .vector-studio .vs-origin-label{fill:#ffd27f;stroke:#172324;stroke-width:3;paint-order:stroke;font:11px system-ui,sans-serif;pointer-events:none}
+    @container (max-width:620px){.vector-studio .vs-node-hint{flex:1 0 90%;text-align:center}}
+  `); root.classList.add('vector-studio');
   const shell=el('section','','vs-shell'), stage=el('div','','vs-stage'), paper=el('div','','vs-paper');
   stage.tabIndex=0; stage.setAttribute('aria-label','Vector canvas'); stage.append(paper);
   const header=el('header','','vs-header'), nameEl=el('span','','vs-document-name');
@@ -300,10 +387,10 @@ function mountStudio(root) {
     layout();
   }
   function mode(t){tool=t;stage.dataset.tool=t;for(const [k,b] of Object.entries(toolButtons))pressed(b,k===t);if(t==='node'){const n=nodeAt(svg,selected||[]);if(n?.localName==='path'){try{parseCurve(n.getAttribute('d')||'');note('Drag a square anchor or a round curve handle');}catch(e){note(e.message,true);}}else note('Node tool: select an SVG path to edit its points');}displayOverlay();focus();}
-  const toolButtons={};for(const [key,label] of Object.entries({select:'Select (V)',node:'Node tool (N)',hand:'Pan (H)',rect:'Draw rectangle (R)',circle:'Draw ellipse (O)'})){
+  const toolButtons={};for(const [key,label] of Object.entries({select:'Select (1)',node:'Node tool (2)',hand:'Pan (3)',rect:'Draw rectangle (4)',circle:'Draw ellipse (5)'})){
     const b=button(label,key,()=>mode(key));toolButtons[key]=b;toolbox.append(b);
   }
-  const undo=button('Undo','undo',()=>{if(!history.length)return;({svg,selected,name}=history.pop());mandalaDraft=null;render();note('Undid last change');focus();});
+  const undo=button('Undo','undo',()=>{if(!history.length)return;({svg,selected,name}=history.pop());activeNode=null;mandalaDraft=null;render();note('Undid last change');focus();});
   const repeatButton=button('Repeat panel','repeat',()=>{if(right.hidden)setSidebar('right',true);setPanel(panel==='repeat'?'style':'repeat');});
   toolbox.append(el('i','','vs-divider'),undo,repeatButton);
   const upload=el('input');upload.type='file';upload.accept='.svg,image/svg+xml';upload.hidden=true;
@@ -324,7 +411,7 @@ function mountStudio(root) {
   zoomTools.append(button('Zoom out','minus',()=>zoomBy(1/1.2)),zoomLabel,button('Zoom in','plus',()=>zoomBy(1.2)),button('Fit canvas','fit',fit));
   const keyHints=el('span','Space + drag to pan  ·  ? for shortcuts','vs-hints');footer.append(nameEl,dims,status,keyHints,zoomTools);
   function rosette(){const seed=parseSVG(rosetteSeed);load(makeMandala(seed,[3],mandalaDefaults).svg,'rosette.svg',[3]);}
-  function load(next,label,path){svg=next;selected=path;name=label;history.length=0;ghost=false;mandalaDraft=null;const [x,y,w,h]=artBox(svg);sliders.cx.value=rounded(x+w/2);sliders.cy.value=rounded(y+h/2);fit();render();note('SVG document');}
+  function load(next,label,path){svg=next;selected=path;activeNode=null;customOrigin=null;name=label;history.length=0;ghost=false;mandalaDraft=null;const [x,y,w,h]=artBox(svg);sliders.cx.value=rounded(x+w/2);sliders.cy.value=rounded(y+h/2);fit();render();note('SVG document');}
   function stash(){history.push({svg,selected,name});if(history.length>25)history.shift();}
   function commit(next,path=selected){const p=patternPath(next,path);if(p&&path[p.length]>0){draw();note('Generated copy: edit the linked seed instead.',true);return;}if(p&&path.length>p.length&&path[p.length]===0)refreshMandala(next,p,JSON.parse(nodeAt(next,p).getAttribute('data-vs-mandala')));stash();svg=next;selected=path;mandalaDraft=null;render();}
   function layout(){if(!svg)return;const [, ,w,h]=artBox(svg);const cw=stage.clientWidth||1,ch=stage.clientHeight||1;
@@ -332,7 +419,7 @@ function mountStudio(root) {
     const f=Math.min(Math.max(120,cw-l-r-48)/w,Math.max(100,ch-142)/h)*zoom;
     Object.assign(paper.style,{width:w*f+'px',height:h*f+'px',left:(cw+l-r)/2+pan.x+'px',top:ch/2+12+pan.y+'px'});zoomLabel.textContent=Math.round(zoom*100)+'%';displayOverlay();}
   const nodes=()=>[...svg.querySelectorAll('rect,circle,ellipse,line,polyline,polygon,path,g')].length;
-  const choose=(path)=>{selected=path;ghost=false;mandalaDraft=null;render();};
+  const choose=(path)=>{if(path.join('.')!==selected?.join('.')){activeNode=null;customOrigin=null;}selected=path;ghost=false;mandalaDraft=null;render();};
   function settings(){return Object.fromEntries(Object.entries(sliders).map(([k,input])=>[k,input.value===''?NaN:Number(input.value)]));}
   function applyRepeat(){try{const result=repeatSVG(svg,selected,settings());ghost=false;commit(result.svg,result.last);note(`Added ${result.total} ${result.total===1?'copy':'copies'} · last copy selected`);focus();}catch(e){note(e.message,true);}}
   function setPanel(value){const redraw=(value!=='repeat'&&ghost)||(value!=='mandala'&&mandalaDraft);panel=value;props.hidden=value!=='style';repeat.hidden=value!=='repeat';mandala.hidden=value!=='mandala';pressed(tabStyle,value==='style');pressed(tabRepeat,value==='repeat');pressed(tabMandala,value==='mandala');pressed(repeatButton,value==='repeat');if(value!=='repeat')ghost=false;if(value!=='mandala')mandalaDraft=null;if(redraw)draw();}
@@ -343,8 +430,10 @@ function mountStudio(root) {
     exact.type='number';exact.step=exactStep;exact.inputMode='decimal';exact.setAttribute('aria-label',label);
     track.type='range';track.step=step;track.setAttribute('aria-label',label+' slider');
     valueBox.append(exact);if(unit)valueBox.append(el('span',unit,'vs-param-unit'));
-    bar.append(title,valueBox);row.append(bar,track);
-    let nominalMin=min,nominalMax=max;
+    const meta=el('span','','vs-param-meta');meta.append(valueBox,resetControl(label,row,()=>{
+      exact.value=resetValue;update();onChange();
+    }));bar.append(title,meta);row.append(bar,track);
+    let nominalMin=min,nominalMax=max,resetValue=value;
     function update(){
       const n=exact.valueAsNumber;
       if(!Number.isFinite(n))return;
@@ -357,7 +446,12 @@ function mountStudio(root) {
     }
     track.oninput=()=>{exact.value=track.value;update();onChange();};exact.oninput=()=>{update();onChange();};
     exact.value=value;update();
-    return {row,get value(){return exact.value;},set value(x){exact.value=x;update();},get valueAsNumber(){return exact.valueAsNumber;},bounds(lo,hi){nominalMin=lo;nominalMax=hi;update();}};
+    return {row,get value(){return exact.value;},set value(x){exact.value=x;update();},get valueAsNumber(){return exact.valueAsNumber;},bounds(lo,hi,fallback){nominalMin=lo;nominalMax=hi;if(fallback!==undefined)resetValue=rounded(fallback);update();}};
+  }
+  function resetControl(label,row,reset){
+    const action=button(`Reset ${label}`,'reset',reset);action.classList.add('vs-param-reset');
+    row.ondblclick=e=>{if(e.target.closest?.('button'))return;e.preventDefault();reset();};
+    return action;
   }
   function segmented(label,options,onChange){
     const row=el('fieldset','','vs-param-segment');row.append(el('legend',label)); const inputs=[];
@@ -392,7 +486,7 @@ function mountStudio(root) {
   const controls=el('div','','vs-actions vs-param-actions');controls.append(preview,apply);
   advanced.inner.append(el('p','Offsets and pivots are in the selected object’s parent coordinates.','vs-help'));
   repeat.append(presets,settingsGrid,sliders.branches.row,advanced.box,repeatSummary,controls);
-  function syncParamBounds(){const [x,y,w,h]=artBox(svg);sliders.x.bounds(-w,w);sliders.y.bounds(-h,h);sliders.cx.bounds(x,x+w);sliders.cy.bounds(y,y+h);mfields.cx.bounds(x,x+w);mfields.cy.bounds(y,y+h);}
+  function syncParamBounds(){const [x,y,w,h]=artBox(svg);sliders.x.bounds(-w,w);sliders.y.bounds(-h,h);sliders.cx.bounds(x,x+w,x+w/2);sliders.cy.bounds(y,y+h,y+h/2);mfields.cx.bounds(x,x+w,x+w/2);mfields.cy.bounds(y,y+h,y+h/2);}
   const settingsDialog=el('dialog','','vs-dialog'), laserDialog=el('dialog','','vs-dialog');
   settingsDialog.setAttribute('aria-label','Vector Studio settings');laserDialog.setAttribute('aria-label','Laser SVG preflight');
   const settingsFields=el('div','','vs-pref-grid');
@@ -522,6 +616,7 @@ function mountStudio(root) {
     const scroll=list.scrollTop;rows(svg,[]);list.replaceChildren(fragment);list.scrollTop=scroll;
     const node=nodeAt(svg,selected), form=el('form','','vs-settinggrid');
     props.replaceChildren(el('div',node.id||(selected.length?node.localName:'Document'),'vs-object-title'));
+    if(selected.length)props.append(button('Reset transform origin','reset',resetOrigin,'Center pivot'));
     const fields=new Map();
     if(selected.length){
       let a=node;while(a&&!a.hasAttribute('stroke-width'))a=a.parentElement;
@@ -531,7 +626,9 @@ function mountStudio(root) {
       const live=(value)=>{if(!Number.isFinite(value)||value<0)return;const n=nodeAt(graphic,selected), pp=patternPath(graphic,selected);n?.setAttribute('stroke-width',value+unit);if(pp&&selected.length>pp.length&&selected[pp.length]===0){const pat=nodeAt(graphic,pp);for(const wrapper of [...pat.children].slice(1))nodeAt(wrapper,selected.slice(pp.length+1))?.setAttribute('stroke-width',value+unit);}};
       const save=(value)=>{if(!Number.isFinite(value)||value<0){draw();return;}const val=String(value)+unit;if(val!==node.getAttribute('stroke-width')){commit(editSVG(svg,selected,'stroke-width',val));note('Stroke width '+val);}};
       range.oninput=()=>{num.value=range.value;live(range.valueAsNumber);};num.oninput=()=>{range.value=num.value;live(num.valueAsNumber);};range.onchange=()=>save(range.valueAsNumber);num.onchange=()=>save(num.valueAsNumber);
-      stroke.append(field('Stroke width',num),range);props.append(stroke);
+      const strokeMeta=el('div','','vs-param-meta');strokeMeta.append(field('Stroke width',num),resetControl('Stroke width',stroke,()=>{
+        if(node.hasAttribute('stroke-width')){commit(editSVG(svg,selected,'stroke-width',''));note('Stroke width reset to inherited value');}
+      }));stroke.append(strokeMeta,range);props.append(stroke);
     }
     const keys=[...geometry.get(node.localName).split(' ').filter(k=>k&&k!=='version'),...(selected.length?['id','fill','stroke','transform']:[])];
     for(const key of keys){const input=el('input');input.type='text';input.value=node.getAttribute(key)||'';const f=field(key,input);if(['transform','d','points','viewBox','id'].includes(key))f.classList.add('vs-wide');form.append(f);fields.set(key,input);}
@@ -540,6 +637,65 @@ function mountStudio(root) {
     setPanel(panel);draw();
   }
   const overlay=doc.createElementNS(NS,'svg');overlay.classList.add('vs-edit-overlay');overlay.setAttribute('aria-hidden','true');stage.append(overlay);
+  let activeNode=null;
+  let customOrigin=null;
+  const boxCenter=b=>[b.x+b.width/2,b.y+b.height/2];
+  function rotationOrigin(b){return customOrigin?.path===nodeKey()?customOrigin.point:boxCenter(b);}
+  function resetOrigin(){customOrigin=null;displayOverlay();note('Transform origin centered');focus();}
+  const nodeTools=el('div','','vs-node-tools vs-glass');
+  nodeTools.setAttribute('role','group');nodeTools.setAttribute('aria-label','Curve and node actions');
+  const nodeHint=el('span','','vs-node-hint');nodeHint.setAttribute('aria-live','polite');
+  function nodeCommand(label,caption,symbol,action){const b=button(label,symbol,()=>editActiveCurve(action),caption);nodeTools.append(b);return b;}
+  const nodeType=['Corner','Smooth','Symmetric'].map(kind=>nodeCommand(`${kind} node`,kind,kind.toLowerCase(),(c,i)=>[changeNode(c,i,kind.toLowerCase()),i]));
+  const nodeInsert=nodeCommand('Insert midpoint','', 'curveAdd',(c,i)=>{const j=segmentPoints(c,i+1)?i+1:i;return [splitCurve(c,j,.5),j];});
+  const nodeRemove=nodeCommand('Delete node','', 'curveRemove',(c,i)=>[removeCurveNode(c,i),i-1]);
+  const nodeClose=nodeCommand('Close or open subpath','Close path','curveClose',(c,i)=>[toggleSubpath(c,i),i]);
+  nodeTools.prepend(nodeHint);shell.append(nodeTools);
+  const nodeKey=()=>selected.join('.');
+  function selectAnchor(index){activeNode={path:nodeKey(),index};}
+  function activeIndex(){return activeNode?.path===nodeKey()?activeNode.index:-1;}
+  function syncNodeTools(curve){
+    nodeTools.hidden=tool!=='node'||!!mandalaDraft;
+    const i=curve?activeIndex():-1, range=i>=0&&subpathRange(curve,i);
+    for(const b of nodeType)b.disabled=i<0||!nodeNeighbors(curve,i);
+    nodeInsert.disabled=i<0||!(segmentPoints(curve,i+1)||segmentPoints(curve,i));
+    nodeRemove.disabled=i<0||!segmentPoints(curve,i)||!segmentPoints(curve,i+1);
+    nodeClose.disabled=!range||range.end-range.from<2;
+    nodeClose.lastElementChild.textContent=range?.closed?'Open path':'Close path';
+    const hint=!curve?'Select an SVG path':!range?'Select a node or double-click a segment':`Node ${i-range.from+1}`;
+    if(nodeHint.textContent!==hint)nodeHint.textContent=hint;
+  }
+  function editActiveCurve(action){
+    try{
+      const path=selected, i=activeIndex(), n=nodeAt(svg,path);
+      if(tool!=='node'||i<0||n?.localName!=='path')return;
+      const [next,j]=action(parseCurve(n.getAttribute('d')||''),i);
+      selectAnchor(j);commit(editSVG(svg,path,'d',curveText(next)),path);note('Curve edited');focus();
+    }catch(error){note(error.message,true);}
+  }
+  function insertAtPointer(event){
+    if(tool!=='node'||mandalaDraft||event.target.closest?.('[data-handle]'))return;
+    const target=event.target.closest?.('[data-vs-path]');
+    if(!target||target.localName!=='path'||canvasPath(target).join('.')!==nodeKey())return;
+    const n=nodeAt(svg,selected), matrix=target.getScreenCTM();if(!matrix||n?.localName!=='path')return;
+    try{
+      const curve=parseCurve(n.getAttribute('d')||'');let hit=null, best=8;
+      for(let j=1;j<curve.length;j++){
+        const points=segmentPoints(curve,j)?.map(([x,y])=>pt(matrix,x,y));if(!points)continue;
+        // Project on a short polyline to choose the split parameter. The actual split uses the original controls.
+        let a=points[0];
+        for(let sample=1;sample<=32;sample++){
+          let b=points.map(p=>[p.x,p.y]);for(let k=b.length-1;k>0;k--)b=b.slice(1).map((p,l)=>lerpPoint(b[l],p,sample/32));
+          const [x,y]=b[0], dx=x-a.x,dy=y-a.y, len=dx*dx+dy*dy;
+          const t=len?Math.min(1,Math.max(0,((event.clientX-a.x)*dx+(event.clientY-a.y)*dy)/len)):0;
+          const dist=Math.hypot(event.clientX-a.x-t*dx,event.clientY-a.y-t*dy), u=(sample-1+t)/32;
+          if(dist<best&&u>.01&&u<.99){best=dist;hit=[j,u];}a={x,y};
+        }
+      }
+      if(!hit){note('Double-click a line or Bézier segment away from its endpoints.');return;}
+      const next=splitCurve(curve,...hit);selectAnchor(hit[0]);commit(editSVG(svg,selected,'d',curveText(next)));note('Node inserted');
+    }catch(error){note(error.message,true);}
+  }
   const overlayNode=(tag,attrs,cls)=>{const n=doc.createElementNS(NS,tag);for(const [k,v] of Object.entries(attrs))n.setAttribute(k,v);if(cls)n.setAttribute('class',cls);return n;};
   const pt=(matrix,x,y)=>new DOMPoint(x,y).matrixTransform(matrix);
   function canvasPath(target){
@@ -548,7 +704,7 @@ function mountStudio(root) {
     return path;
   }
   function displayOverlay(){
-    if(!graphic||!selected?.length||mandalaDraft||!['select','node'].includes(tool)){overlay.replaceChildren();return;}
+    if(!graphic||!selected?.length||mandalaDraft||!['select','node'].includes(tool)){syncNodeTools(null);overlay.replaceChildren();return;}
     const n=nodeAt(graphic,selected), nodeMatrix=n?.getScreenCTM?.(), overlayMatrix=overlay.getScreenCTM();
     if(!nodeMatrix||!overlayMatrix){overlay.replaceChildren();return;}
     const map=overlayMatrix.inverse().multiply(nodeMatrix), drawAt=(x,y)=>pt(map,x,y), items=doc.createDocumentFragment();
@@ -559,8 +715,9 @@ function mountStudio(root) {
       el.dataset.handle=kind;Object.assign(el.dataset,extra);items.append(el);return el;
     }
     if(tool==='node'){
-      if(n.localName!=='path'){overlay.replaceChildren();return;}
-      let curve;try{curve=parseCurve(n.getAttribute('d')||'');}catch{overlay.replaceChildren();return;}
+      if(n.localName!=='path'){syncNodeTools(null);overlay.replaceChildren();return;}
+      let curve;try{curve=parseCurve(n.getAttribute('d')||'');}catch{syncNodeTools(null);overlay.replaceChildren();return;}
+      syncNodeTools(curve);
       const anchors=[],controls=[];let cursor=[0,0],start=[0,0];
       for(const [index,c] of curve.entries()){
         if(c.k==='Z'){cursor=start;continue;}
@@ -575,8 +732,9 @@ function mountStudio(root) {
         cursor=end;
       }
       for(const [index,slot] of controls)handle('control',curve[index].v[slot],curve[index].v[slot+1],{index,slot});
-      for(const [index,slot] of anchors)handle('anchor',curve[index].v[slot],curve[index].v[slot+1],{index,slot});
+      for(const [index,slot] of anchors){const h=handle('anchor',curve[index].v[slot],curve[index].v[slot+1],{index,slot});h.classList.toggle('vs-active-anchor',index===activeIndex());}
     }else{
+      syncNodeTools(null);
       const b=n.getBBox();if(!b.width&&!b.height){overlay.replaceChildren();return;}
       const corners=[[0,0],[1,0],[1,1],[0,1]].map(([x,y])=>drawAt(b.x+x*b.width,b.y+y*b.height));
       items.append(overlayNode('polygon',{points:corners.map(p=>`${p.x},${p.y}`).join(' ')},'vs-selection-box'));
@@ -588,6 +746,18 @@ function mountStudio(root) {
         if((!b.width&&ix!==.5)||(!b.height&&iy!==.5))continue;
         handle('resize',b.x+ix*b.width,b.y+iy*b.height,{ix,iy},4.25);
       }
+      const resizing=gesture?.type==='resize', rotating=gesture?.type==='rotate';
+      const p=drawAt(...(resizing?[gesture.ax,gesture.ay]:rotationOrigin(b)));
+      const marker=overlayNode('g',{transform:`translate(${p.x} ${p.y})`},resizing?'vs-resize-origin':'vs-rotation-origin');
+      marker.append(overlayNode('circle',{r:5},'vs-origin-ring'),overlayNode('path',{d:'M-8 0H8 M0 -8V8'},'vs-origin-cross'));
+      if(!resizing)marker.dataset.handle='pivot';
+      if(!resizing&&!rotating){
+        const title=overlayNode('title',{});title.textContent='Transform origin — drag to set rotation pivot';
+        marker.append(overlayNode('circle',{r:9},'vs-pivot-hit'),title);
+      }else{
+        const label=overlayNode('text',{x:p.x+12,y:p.y-9},'vs-origin-label');label.textContent=resizing?'Fixed point':'Rotation pivot';items.append(label);
+      }
+      items.append(marker);
     }
     overlay.replaceChildren(items);
   }
@@ -602,15 +772,18 @@ function mountStudio(root) {
   function beginHandle(e,h){
     const path=selected,n=nodeAt(graphic,path), matrix=n?.getScreenCTM?.();if(!matrix)return null;
     const g={type:h.dataset.handle,path,n,x:e.clientX,y:e.clientY,transform:n.getAttribute('transform')||'',inverse:matrix.inverse()};
-    if(g.type==='anchor'||g.type==='control'){
+    if(g.type==='pivot'){
+      g.point=rotationOrigin(n.getBBox());g.start=pt(g.inverse,e.clientX,e.clientY);g.previousOrigin=customOrigin;
+    }else if(g.type==='anchor'||g.type==='control'){
       try{g.curve=parseCurve(n.getAttribute('d')||'');}catch(err){note(err.message,true);return null;}
       g.hit={index:Number(h.dataset.index),slot:Number(h.dataset.slot)};g.start=pt(g.inverse,e.clientX,e.clientY);g.attr='d';
+      if(g.type==='anchor'){selectAnchor(g.hit.index);displayOverlay();}
     }else{
       const b=n.getBBox();g.attr='transform';
       if(g.type==='resize'){
         const ix=Number(h.dataset.ix),iy=Number(h.dataset.iy);g.ax=b.x+(1-ix)*b.width;g.ay=b.y+(1-iy)*b.height;g.dx=ix===.5?0:(2*ix-1)*b.width;g.dy=iy===.5?0:(2*iy-1)*b.height;g.start=pt(g.inverse,e.clientX,e.clientY);
       }else{
-        g.inverse=n.parentElement.getScreenCTM().inverse();g.center=pt(g.inverse.multiply(matrix),b.x+b.width/2,b.y+b.height/2);const start=pt(g.inverse,e.clientX,e.clientY);g.angle=Math.atan2(start.y-g.center.y,start.x-g.center.x);
+        g.inverse=n.parentElement.getScreenCTM().inverse();g.center=pt(g.inverse.multiply(matrix),...rotationOrigin(b));const start=pt(g.inverse,e.clientX,e.clientY);g.angle=Math.atan2(start.y-g.center.y,start.x-g.center.x);
       }
     }
     return g;
@@ -639,14 +812,20 @@ function mountStudio(root) {
   stage.onpointerdown=(e)=>{if(e.button!==0&&e.button!==1)return;focus();e.preventDefault();const p=e.target.closest?.('[data-vs-path]'), handle=e.target.closest?.('[data-handle]');
     if(space||tool==='hand'||e.button===1){gesture={type:'pan',x:e.clientX,y:e.clientY,px:pan.x,py:pan.y};stage.dataset.drag='true';}
     else if(mandalaDraft){note('Apply the mandala or switch tabs before drawing.');return;}
-    else if(handle&&['select','node'].includes(tool)){gesture=beginHandle(e,handle);if(!gesture)return;}
+    else if(handle&&['select','node'].includes(tool)){gesture=beginHandle(e,handle);if(!gesture)return;if(gesture.type==='resize'||gesture.type==='rotate')displayOverlay();}
     else if(tool==='rect'||tool==='circle'){const kind=tool==='rect'?'rect':'ellipse', v=doc.createElementNS(NS,kind);v.classList.add('vs-sketch');graphic.append(v);gesture={type:'draw',kind,at:local(e,graphic),v};}
-    else if(p){const path=canvasPath(p);choose(path);const n=nodeAt(graphic,path), parent=n.parentElement;if(tool==='node'){if(n.localName==='path'){try{parseCurve(n.getAttribute('d')||'');note('Drag a square anchor or a round curve handle');}catch(err){note(err.message,true);}}else note('Node tool edits SVG paths; use Select to resize shapes.');return;}gesture={type:'move',path,n,parent,at:local(e,parent),transform:n.getAttribute('transform')||'',x:e.clientX,y:e.clientY};}
-    else{choose([]);return;}stage.setPointerCapture(e.pointerId);
+    else if(p){const path=canvasPath(p);if(tool!=='node'||path.join('.')!==nodeKey())choose(path);const n=nodeAt(graphic,path), parent=n.parentElement;if(tool==='node'){if(n.localName==='path'){try{parseCurve(n.getAttribute('d')||'');note('Drag a square anchor or a round curve handle');}catch(err){note(err.message,true);}}else note('Node tool edits SVG paths; use Select to resize shapes.');return;}gesture={type:'move',path,n,parent,at:local(e,parent),transform:n.getAttribute('transform')||'',x:e.clientX,y:e.clientY};}
+    else{choose([]);return;}if(e.isTrusted)stage.setPointerCapture(e.pointerId);
   };
+  stage.ondblclick=insertAtPointer;
   stage.onpointermove=(e)=>{if(!gesture)return;const g=gesture;
     if(g.type==='pan'){pan.x=g.px+e.clientX-g.x;pan.y=g.py+e.clientY-g.y;layout();}
     else if(g.type==='draw'){g.attrs=shapeAttrs(g.kind,g.at,local(e,graphic));for(const [k,v] of Object.entries(g.attrs))g.v.setAttribute(k,v);}
+    else if(g.type==='pivot'){
+      if(!g.moved&&Math.hypot(e.clientX-g.x,e.clientY-g.y)<1)return;
+      const p=pt(g.inverse,e.clientX,e.clientY);g.moved=true;
+      customOrigin={path:nodeKey(),point:[g.point[0]+p.x-g.start.x,g.point[1]+p.y-g.start.y]};displayOverlay();
+    }
     else if(g.attr)updateHandle(g,e);
     else if(Math.hypot(e.clientX-g.x,e.clientY-g.y)>1||g.value){const p=local(e,g.parent);g.value=`translate(${rounded(p.x-g.at.x)} ${rounded(p.y-g.at.y)})${g.transform?' '+g.transform:''}`;previewEdit(g.n,g.path,'transform',g.value);}
   };
@@ -654,18 +833,39 @@ function mountStudio(root) {
     if(g.type==='draw'){g.v.remove();if(g.attrs&&Number(g.attrs.width||g.attrs.rx)>0&&Number(g.attrs.height||g.attrs.ry)>0)addShape(g.kind,g.attrs);}
     if(g.type==='move'&&g.value){commit(editSVG(svg,g.path,'transform',g.value),g.path);note('Shape moved');}
     if(g.attr&&g.value){commit(editSVG(svg,g.path,g.attr,g.value),g.path);note(g.attr==='d'?'Curve edited':g.type==='resize'?'Shape resized':'Shape rotated');}
+    else if(g.type==='resize'||g.type==='rotate')displayOverlay();
+    if(g.type==='pivot'&&g.moved)note('Rotation pivot moved · artwork unchanged');
   };
-  stage.onpointercancel=()=>{gesture=null;delete stage.dataset.drag;draw();};
+  stage.onpointercancel=()=>{if(gesture?.type==='pivot')customOrigin=gesture.previousOrigin;gesture=null;delete stage.dataset.drag;draw();};
   stage.addEventListener('wheel',e=>{e.preventDefault();if(e.ctrlKey||e.metaKey)zoomBy(Math.exp(-e.deltaY*.008),{x:e.clientX,y:e.clientY});else{pan.x-=e.shiftKey?e.deltaY:e.deltaX;pan.y-=e.shiftKey?0:e.deltaY;layout();}},{passive:false});
+  const wheelValues='input[type=range],input[type=number]';
+  function wheelControl(e){
+    if(!e.deltaY||e.ctrlKey||e.metaKey||e.altKey||!e.cancelable)return;
+    const row=e.target.closest?.('.vs-param,.vs-stroke,.vs-field,.vs-pref-row');
+    const input=row?.querySelector('input[type=range]')||e.target.closest?.(wheelValues)||row?.querySelector(wheelValues);
+    if(!input||input.disabled||input.readOnly)return;
+    const direction=e.deltaY<0?1:-1, before=input.value;
+    e.preventDefault();
+    if(input.step==='any'){
+      const current=input.valueAsNumber;
+      const min=input.min===''?-Infinity:Number(input.min),max=input.max===''?Infinity:Number(input.max);
+      const next=Math.min(max,Math.max(min,(Number.isFinite(current)?current:0)+direction));
+      if(Number.isFinite(next))input.value=rounded(next);
+    }else if(direction>0)input.stepUp();else input.stepDown();
+    if(input.value!==before){input.dispatchEvent(new win.Event('input',{bubbles:true}));input.dispatchEvent(new win.Event('change',{bubbles:true}));}
+  }
+  root.addEventListener('wheel',wheelControl,{passive:false});
   root.addEventListener('keydown',keys);root.addEventListener('keyup',keyup);stage.onblur=()=>{space=false;delete stage.dataset.space;};
   function keys(e){
-    if(!prefs.shortcuts||settingsDialog.open||laserDialog.open||documentDialog.open||prep.open||e.defaultPrevented||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable]:not([contenteditable=false]),dialog'))return;
+    if(!prefs.shortcuts||gesture||settingsDialog.open||laserDialog.open||documentDialog.open||prep.open||e.defaultPrevented||e.isComposing||e.target.closest?.('input,select,textarea,[contenteditable]:not([contenteditable=false]),dialog'))return;
     if(e.altKey)return;
     const buttonTarget=e.target.closest?.('button');
     if(e.code==='Space'&&!buttonTarget&&!e.ctrlKey&&!e.metaKey){e.preventDefault();space=true;stage.dataset.space='true';return;}
     if(e.key==='Enter'&&buttonTarget)return;
     const k=e.key.length===1?e.key.toLowerCase():e.key;
-    const command=(e.ctrlKey||e.metaKey)?(!e.shiftKey&&k==='z'?commands.get('mod+z'):null):commands.get(k);
+    if(k.startsWith('Arrow')&&(e.target!==stage||tool!=='node'||activeIndex()<0))return;
+    const shifted=e.shiftKey&&(/^[a-z]$/.test(k)||k.startsWith('Arrow'));
+    const command=(e.ctrlKey||e.metaKey)?(!e.shiftKey&&k==='z'?commands.get('mod+z'):null):commands.get(shifted?'shift+'+k:k);
     if(!command)return;
     e.preventDefault();if(!e.repeat||k==='+'||k==='='||k==='-')command();
   }
@@ -689,18 +889,50 @@ function mountStudio(root) {
   guideTabs.setAttribute('aria-label','Guide sections');guideTabs.append(quickTab,shortcutTab);
   function workflow(title,description){const row=el('div','','vs-workflow');row.append(el('strong',title),el('p',description));return row;}
   quick.append(
-    workflow('1. Draw or open an SVG','Use Samples or Open SVG to get started. Drag out a rectangle or ellipse, then select shapes on the canvas or in Layers. Drag the selection box handles to resize or rotate. Press N to edit a path’s anchors and handles. Hold Shift to keep proportions or snap rotation.'),
+    workflow('1. Draw or open an SVG','Press 1–5 to switch tools and Q/W to step through objects or nodes. In Select (1), drag the gold crosshair to move the rotation pivot. In Node (2), double-click a segment to add a node, or use the floating curve controls.'),
     workflow('2. Build a pattern','Select a shape or group and open Mandala. Change petal count and rings, then Apply. Use Edit seed to change every petal at once. For step-by-step duplicates, use Repeat.'),
     workflow('3. Export a copy','Export keeps the artwork as SVG shapes, not a live mandala project. Use Document size to set the artboard. Laser Prep checks SVG and previews an existing G-code file; verify the final job in your laser software.'));
   function openInspector(tab){if(right.hidden)setSidebar('right',true);setPanel(tab);}
   function toggleRail(side){setSidebar(side,panelButtons[side].panel.hidden);focus();}
+  function stepSelection(direction,objectsOnly=false){
+    const n=nodeAt(svg,selected);
+    if(!objectsOnly&&tool==='node'&&n?.localName==='path'){
+      try{
+        const c=parseCurve(n.getAttribute('d')||''), indices=[];let start=null;
+        for(const [i,s] of c.entries()){
+          if(s.k==='Z')continue;
+          const end=anchorPoint(s);if(s.k==='M')start=end;
+          if(s.k!=='M'&&start&&c[i+1]?.k==='Z'&&samePoint(end,start))continue;
+          indices.push(i);
+        }
+        if(indices.length){const j=indices.indexOf(activeIndex());selectAnchor(indices[j<0?(direction>0?0:indices.length-1):(j+direction+indices.length)%indices.length]);displayOverlay();focus();return;}
+      }catch(error){note(error.message,true);return;}
+    }
+    const paths=[];
+    function walk(node,path){
+      if(path.length&&shapeTags.includes(node.localName))paths.push(path);
+      if(node.hasAttribute('data-vs-mandala'))walk(node.firstElementChild.firstElementChild,[...path,0,0]);
+      else [...node.children].forEach((child,i)=>walk(child,[...path,i]));
+    }
+    walk(svg,[]);if(!paths.length)return;
+    const j=paths.findIndex(p=>p.join('.')===nodeKey());
+    choose(paths[j<0?(direction>0?0:paths.length-1):(j+direction+paths.length)%paths.length]);
+    list.querySelector('[aria-pressed=true]')?.scrollIntoView({block:'nearest'});focus();
+  }
+  function nudgeAnchor(dx,dy){editActiveCurve((c,i)=>{const [x,y]=anchorPoint(c[i]);return [dragCurve(c,{index:i,slot:endSlot(c[i])},x+dx,y+dy),i];});}
   const shortcuts=[
-    ['Draw','V','Select and transform','v',()=>mode('select')], ['Draw','N','Edit curve nodes','n',()=>mode('node')], ['Draw','H','Pan tool','h',()=>mode('hand')], ['Draw','R','Draw rectangle','r',()=>mode('rect')], ['Draw','O','Draw ellipse','o',()=>mode('circle')], ['Draw','Esc','Clear selection','Escape',()=>{ghost=false;choose([]);mode('select');}], ['Draw','Ctrl/⌘ Z','Undo','mod+z',()=>undo.click()],
-    ['Patterns','M','Open Mandala','m',()=>openInspector('mandala')], ['Patterns','P','Open Repeat','p',()=>openInspector('repeat')], ['Patterns','Enter','Apply repeat','Enter',applyRepeat],
-    ['Canvas','Space + drag','Temporarily pan','Space',null], ['Canvas','+ / −','Zoom in / out','+',()=>zoomBy(1.2)], ['Canvas','','','-',()=>zoomBy(1/1.2)], ['Canvas','0','Fit canvas','0',fit], ['Canvas','G','Toggle grid','g',()=>{prefs.grid=!prefs.grid;gridPref.checked=prefs.grid;savePrefs();}], ['Canvas','L','Toggle Layers','l',()=>toggleRail('left')], ['Canvas','I','Toggle Inspector','i',()=>toggleRail('right')],
-    ['Files & help','U','Open SVG','u',()=>upload.click()], ['Files & help','E','Export SVG copy','e',exportAction], ['Files & help','D','Document size','d',openDocument], ['Files & help','K','Laser Prep','k',openPrep], ['Files & help',',','Settings',',',()=>settingsDialog.showModal()], ['Files & help','?','Toggle guide','?',toggleGuide]
+    ['Tools','1','Select and transform','1',()=>mode('select')], ['Tools','2','Edit curve nodes','2',()=>mode('node')], ['Tools','3','Pan tool','3',()=>mode('hand')], ['Tools','4','Draw rectangle','4',()=>mode('rect')], ['Tools','5','Draw ellipse','5',()=>mode('circle')],
+    ['Navigate','Q / W','Previous / next object or node','q',()=>stepSelection(-1)], ['Navigate','','','w',()=>stepSelection(1)], ['Navigate','Shift Q/W','Previous / next object in any mode','shift+q',()=>stepSelection(-1,true)], ['Navigate','','','shift+w',()=>stepSelection(1,true)], ['Navigate','A','Toggle Layers','a',()=>toggleRail('left')], ['Navigate','S','Toggle Inspector','s',()=>toggleRail('right')], ['Navigate','Esc','Clear selection','Escape',()=>{ghost=false;choose([]);mode('select');}],
+    ['Curves','C','Corner node','c',()=>nodeType[0].click()], ['Curves','Shift C','Smooth node','shift+c',()=>nodeType[1].click()], ['Curves','Shift B','Symmetric handles','shift+b',()=>nodeType[2].click()], ['Curves','B','Open / close subpath','b',()=>nodeClose.click()], ['Curves','X','Delete node','x',()=>nodeRemove.click()], ['Curves','Arrows','Nudge active node (Shift: ×10)','ArrowLeft',()=>nudgeAnchor(-1,0)],
+    ['Edit','Z / Ctrl Z','Undo','z',()=>undo.click()], ['Edit','','','mod+z',()=>undo.click()], ['Edit','R','Open Repeat','r',()=>openInspector('repeat')], ['Edit','T','Open Mandala','t',()=>openInspector('mandala')], ['Edit','Enter','Apply repeat','Enter',applyRepeat],
+    ['Canvas','Space + drag','Temporarily pan','Space',null], ['Canvas','+ / −','Zoom in / out','+',()=>zoomBy(1.2)], ['Canvas','','','-',()=>zoomBy(1/1.2)], ['Canvas','F','Fit canvas','f',fit], ['Canvas','G','Toggle grid','g',()=>{prefs.grid=!prefs.grid;gridPref.checked=prefs.grid;savePrefs();}],
+    ['Files & help','Shift E','Open SVG','shift+e',()=>upload.click()], ['Files & help','E','Export SVG copy','e',exportAction], ['Files & help','D','Document size','d',openDocument], ['Files & help','Shift G','Laser Prep','shift+g',openPrep], ['Files & help',',','Settings',',',()=>settingsDialog.showModal()], ['Files & help','?','Toggle guide','?',toggleGuide]
   ];
-  const commands=new Map(shortcuts.filter(row=>row[4]).map(row=>[row[3],row[4]]));commands.set('=',commands.get('+'));
+  const commands=new Map(shortcuts.filter(row=>row[4]).map(row=>[row[3],row[4]]));
+  for(const [alias,key] of Object.entries({'=':'+',v:'1',n:'2',h:'3',o:'5',l:'a',i:'s',p:'r',m:'t','0':'f',u:'shift+e',k:'shift+g'}))commands.set(alias,commands.get(key));
+  for(const [key,dx,dy] of [['ArrowLeft',-1,0],['ArrowRight',1,0],['ArrowUp',0,-1],['ArrowDown',0,1]]){
+    commands.set(key,()=>nudgeAnchor(dx,dy));commands.set('shift+'+key,()=>nudgeAnchor(dx*10,dy*10));
+  }
   const groups=new Map();
   for(const [group,badge,label] of shortcuts){if(!badge)continue;if(!groups.has(group)){const block=el('div','','vs-keys-block');block.append(el('h3',group));cheat.append(block);groups.set(group,block);}const row=el('div','','vs-key-row');row.append(el('span',label),el('kbd',badge));groups.get(group).append(row);}
   const guideHeader=el('div','','vs-dialog-head vs-guide-drag');
@@ -730,7 +962,7 @@ function mountStudio(root) {
   const showSidebars=root.clientWidth>=650;setSidebar('left',showSidebars);setSidebar('right',showSidebars);mode('select');rosette();
   if(prefs.guideOnStartup){guideReturn=stage;showGuide();focus();}
   const ro=new ResizeObserver(()=>{layout();fitGuide();});ro.observe(stage);ro.observe(guide);
-  return ()=>{++epoch;endGuideDrag();ro.disconnect();root.removeEventListener('keydown',keys);root.removeEventListener('keyup',keyup);root.replaceChildren();root.classList.remove('vector-studio');};
+  return ()=>{++epoch;endGuideDrag();ro.disconnect();root.removeEventListener('wheel',wheelControl);root.removeEventListener('keydown',keys);root.removeEventListener('keyup',keyup);root.replaceChildren();root.classList.remove('vector-studio');};
 }
 // CORE END
 function Studio() {

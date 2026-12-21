@@ -1,0 +1,22 @@
+<!doctype html><meta charset="utf-8"><pre id="result">FAIL: not loaded</pre><main id="editor" style="width:1080px;height:680px"></main><script type="module">
+import * as M from './test-module.mjs';
+const assert=(ok,label)=>{if(!ok)throw Error(label)}, ed=document.querySelector('#editor'), q=s=>ed.querySelector(s), btn=label=>q(`[aria-label="${label}"]`);
+try {localStorage.setItem('vector-studio-settings-v1','{"guideOnStartup":false}'); const stop=M.mountStudio(ed);
+assert(btn('Node tool (2)'),'node tool exists');
+btn('Samples').click();btn('Laser tag sample').click();btn('engraving').click();btn('Node tool (2)').click();
+const path=()=>q('.vs-graphic #engraving').getAttribute('d'), original=path();
+assert(btn('Smooth node')?.disabled,'node toolbar prompts for selection');
+const activate=(index)=>{q(`.vs-anchor-handle[data-index="${index}"]`).dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,pointerId:999}));q('.vs-stage').dispatchEvent(new PointerEvent('pointerup',{bubbles:true,button:0,pointerId:999}));};
+activate(1);btn('Smooth node').click();assert(path().includes('C'),'smooth converts line neighbors to cubic');
+btn('Undo').click();assert(path()===original,'undo restores source data');
+activate(1);btn('Insert midpoint').click();assert(M.parseCurve(path()).length===M.parseCurve(original).length+1,'midpoint creates a node');
+btn('Undo').click();activate(1);btn('Close or open subpath').click();assert(M.parseCurve(path())[3].k==='Z','only active subpath closes');
+const cubic=M.parseCurve('M0 0 C0 12 12 12 12 0');const split=M.splitCurve(cubic,1,.5);
+assert(split[1].v.join(',')==='0,6,3,9,6,9'&&split[2].v.join(',')==='9,9,12,6,12,0','cubic split preserves shape');
+const converted=M.changeNode(M.parseCurve('M0 0 L10 0 L10 10'),1,'symmetric');assert(converted[1].v[2]+converted[2].v[0]===20&&converted[1].v[3]+converted[2].v[1]===0,'symmetric handles');
+const stage=q('.vs-stage'),key=(k,options={})=>stage.dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true,...options}));
+key('4');assert(stage.dataset.tool==='rect','number row chooses tools');key('1');key('q');assert(q('.vs-graphic #right-hole').classList.contains('vs-selected'),'Q focuses previous element');key('w');assert(q('.vs-graphic #engraving').classList.contains('vs-selected'),'W focuses next element');
+key('2');key('w');assert(q('.vs-active-anchor[data-index="0"]'),'W activates first anchor');key('ArrowRight',{shiftKey:true});assert(M.parseCurve(path())[0].v[0]===53,'Shift arrow nudges by ten document units');key('z',{ctrlKey:true});assert(M.parseCurve(path())[0].v[0]===43,'Ctrl+Z undoes keyboard nudge');
+const layer=q('.vs-left');key('a',{altKey:true});assert(!layer.hidden,'Alt modifier does not trigger tap shortcut');key('a');assert(layer.hidden,'A toggles Layers');
+stop();result.textContent='PASS: contextual tools, smooth, split, subpath close, symmetric handles, and undo';}catch(e){result.textContent='FAIL: '+e.message;throw e;}
+</script>

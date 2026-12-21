@@ -1,0 +1,113 @@
+<script lang="ts">
+  import { exactPropertyKey } from "./properties";
+  let {
+    initial,
+    disabled,
+    commit,
+    preview,
+  }: {
+    initial: string;
+    disabled: boolean;
+    commit: (value: string) => boolean;
+    preview?: (value: string) => void;
+  } = $props();
+  let context: CanvasRenderingContext2D | null = null;
+  function swatch(paint: string) {
+    context ??= document.createElement("canvas").getContext("2d");
+    if (!context) return "#000000";
+    context.fillStyle = "#000000";
+    context.fillStyle = paint;
+    const color = context.fillStyle;
+    if (/^#[\da-f]{6}$/i.test(color)) return color;
+    const rgb = color.match(/^rgba\((\d+),\s*(\d+),\s*(\d+),/);
+    return rgb
+      ? `#${rgb
+          .slice(1)
+          .map((part) => Number(part).toString(16).padStart(2, "0"))
+          .join("")}`
+      : "#000000";
+  }
+  const color = $derived(swatch(initial));
+</script>
+
+<fieldset {disabled}>
+  <legend>Fill</legend>
+  <div class="paint">
+    <input
+      type="color"
+      aria-label="Pick fill color"
+      value={color}
+      oninput={(event) => preview?.(event.currentTarget.value)}
+      onchange={(event) => commit(event.currentTarget.value)}
+    />
+    <input
+      type="text"
+      name="fill"
+      aria-label="fill"
+      placeholder="Inherited"
+      value={initial}
+      onchange={(event) => {
+        const input = event.currentTarget;
+        if (!commit(input.value)) input.value = initial;
+      }}
+      onkeydown={(event) => exactPropertyKey(event, initial, commit)}
+    />
+  </div>
+  <div class="actions">
+    <button
+      type="button"
+      aria-pressed={initial === "none"}
+      onclick={() => commit("none")}
+    >
+      No fill
+    </button>
+    <button type="button" aria-pressed={!initial} onclick={() => commit("")}>
+      Inherit fill
+    </button>
+  </div>
+</fieldset>
+
+<style>
+  fieldset {
+    min-inline-size: 0;
+    display: grid;
+    gap: 6px;
+    border: 0;
+    margin: 0;
+    padding: 0;
+  }
+  legend {
+    padding: 0 0 4px;
+    font-weight: 600;
+  }
+  .paint {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    gap: 4px;
+  }
+  input,
+  button {
+    min-inline-size: 0;
+    min-block-size: 28px;
+    border: 1px solid #ffffff24;
+    border-radius: 5px;
+    color: inherit;
+    background: #ffffff09;
+    font: inherit;
+  }
+  input[type="text"] {
+    padding-inline: 5px;
+  }
+  input[type="color"] {
+    inline-size: 100%;
+    padding: 2px;
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 80px), 1fr));
+    gap: 4px;
+  }
+  button[aria-pressed="true"] {
+    border-color: currentColor;
+  }
+</style>

@@ -1,6 +1,29 @@
-# Vector Studio
+# Pyrakmon
 
-An SVG-first drawing and laser-preparation workspace. This repository starts with the tested Hermes prototype; it does not yet choose a framework or a native shell.
+An SVG-first drawing and laser-preparation workspace. The same Svelte editor builds as a standalone browser file and a Hermes Desktop plugin. The existing Vector Studio plugin remains the rollback path.
+
+## Run Pyrakmon locally
+
+```sh
+bun install --frozen-lockfile
+bun run build
+```
+
+Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without a server. Start with the rosette or laser tag sample, or open/drop an SVG. Export creates a new copy; it does not overwrite the source.
+
+`build/pyrakmon/hermes/plugin.js` is the single-module Hermes candidate (`pyrakmon-svelte`). Building and testing it does **not** install it. Do not copy it over `vector-studio/plugin.js`. In Hermes, use **Z** or the **Undo** button for artwork undo: Hermes may reserve Ctrl/Cmd+Z for its own actions.
+
+## Verify
+
+`bun run check:quality` runs strict typechecking, lint, formatting, unit tests, production bundles, Chromium interaction tests and Trivy. It requires Bun, Node.js, Chromium and Trivy on `PATH`.
+
+GitHub CI runs these checks only in the public repository, on a standard GitHub-hosted Linux runner. It does not publish artifacts or deploy anything.
+
+```sh
+bash scripts/with-private-display.sh node spikes/svelte-host/check-hermes.mjs /path/to/hermes-agent/apps/desktop --editor
+```
+
+The native smoke test uses an isolated home and a private Xvfb display. Set `XVFB` if it isn't on `PATH`. It requires an already built Hermes Desktop checkout with Electron and Playwright installed.
 
 ## Run the baseline
 
@@ -13,18 +36,20 @@ Open `build/preview.html` in Chromium or the Hermes preview pane. `prototype/plu
 ## Checks
 
 ```sh
-python3 scripts/bundle_prototype.py
-node --check prototype/plugin.mjs
-node tests/pointer.mjs "$PWD/build/preview.html"
-node tests/guide-drag.mjs "$PWD/build/preview.html"
+bash scripts/check-prototype.sh
 ```
 
-The pointer tests require a recent Node.js with built-in `WebSocket` and Chromium on `PATH`. `build/test-controls.html` and `build/test-laser-prep.html` exercise component interactions and file fixtures; open them with Chromium's local-file module access or serve `build/` over localhost.
+The legacy parity check builds the preview and runs all five Chromium fixtures. It requires Python 3, Chromium, and a recent Node.js with built-in `WebSocket`.
 
 ## Current scope
 
 - SVG authoring with transforms, Bézier handles, linked mandalas, and configurable document sizes
+- Select objects with Shift-click or a directional marquee. In Node (`2`), the contextual controls edit the selected anchors or eligible curves; see [Canvas controls](src/canvas/README.md).
+- The Inspector shows Add, Subtract, Intersect, Xor and Divide for a multi-selection. Select 2–32 closed shapes with a solid fill or outline and the same SVG parent. The commands use the enclosed region, not the stroke width, and do not edit linked instances or open paths. Results are selected; one Undo restores and reselects the operands. See [Boolean geometry](src/geometry/README.md).
+- Theme presets and panel opacity change the workspace, never the authored SVG.
 - Laser bed presets, SVG preflight, and read-only linear XY G-code preview
 - No connection to a laser, power/speed recommendation, or machine-ready G-code export
 
-The next architecture decision should preserve SVG as the canonical document, keep Hermes packaging optional, and compare rendering alternatives against representative real files before switching renderers.
+## License
+
+Pyrakmon is [MIT licensed](LICENSE). Third-party notices are retained in `src/geometry/` and `src/ui/`.

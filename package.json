@@ -1,0 +1,47 @@
+{
+  "name": "vector-studio",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "scripts": {
+    "build": "vite build && vite build --mode hermes && node --check build/pyrakmon/hermes/plugin.js",
+    "build:spike": "vite build --config spikes/svelte-host/vite.config.mjs && vite build --config spikes/svelte-host/vite.config.mjs --mode hermes",
+    "test:spike": "bun run build:spike && node spikes/svelte-host/check.mjs",
+    "build:curve": "vite build --config spikes/svelte-host/vite.config.mjs --mode curve-browser && vite build --config spikes/svelte-host/vite.config.mjs --mode curve-hermes",
+    "test:curve": "bun run build:curve && node tests/svelte-curve.mjs build/svelte-curve/browser/index.html",
+    "test:shell": "vite build --config tests/svelte-shell-vite.config.mjs && node tests/svelte-shell.mjs",
+    "test:document": "bun test tests/svelte-document.test.ts tests/svelte-document-geometry.test.ts && bun tests/svelte-document-svg.mjs",
+    "check:types": "tsc --noEmit && svelte-check --fail-on-warnings --tsconfig ./tsconfig.json",
+    "check:lint": "eslint eslint.config.js vite.config.mjs src scripts/svg-core.mjs scripts/host-artifact.mjs scripts/release-preview.mjs tests/release-preview.mjs 'tests/svelte-*.{ts,svelte,mjs}' spikes/svelte-host",
+    "check:format": "prettier --plugin prettier-plugin-svelte --check package.json tsconfig.json eslint.config.js vite.config.mjs scripts/svg-core.mjs scripts/host-artifact.mjs scripts/release-preview.mjs tests/release-preview.mjs src 'tests/svelte-*.{ts,svelte,mjs,html}' spikes/svelte-host",
+    "check:security": "bash scripts/quality-security.sh",
+    "release:preview": "node scripts/release-preview.mjs",
+    "check:quality": "node tests/release-preview.mjs && bun run check:types && bun run check:lint && bun run check:format && bun run test:document && bun test tests/svelte-theme.test.ts && bun run test:shell && bun run test:canvas && bun run test:inspector && bun run test:files && bun run test:spike && bun run test:curve && bun run test:boolean && bun run test:editor && node tests/svelte-grouping.mjs && bun run check:security",
+    "test:boolean": "bun test tests/svelte-boolean.test.ts && bun tests/svelte-boolean.mjs",
+    "test:canvas": "vite build --config tests/svelte-canvas-vite.config.mjs && node tests/svelte-canvas.mjs",
+    "test:inspector": "node tests/svelte-inspector.mjs",
+    "test:files": "bun tests/svelte-files.mjs",
+    "test:editor": "bun run build && node tests/svelte-editor.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@semantic-release/commit-analyzer": "14.0.0",
+    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "conventional-changelog-conventionalcommits": "10.4.3",
+    "eslint": "10.17.0",
+    "eslint-plugin-svelte": "3.24.1",
+    "globals": "17.15.0",
+    "prettier": "3.10.3",
+    "prettier-plugin-svelte": "4.2.0",
+    "semver": "7.8.6",
+    "svelte": "5.63.0",
+    "svelte-check": "4.8.1",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vite": "8.4.4"
+  },
+  "dependencies": {
+    "path-bool": "1.0.5"
+  }
+}

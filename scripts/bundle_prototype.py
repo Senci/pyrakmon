@@ -20,7 +20,7 @@ BUILD.mkdir(exist_ok=True)
     encoding='utf-8',
 )
 (BUILD / 'test-module.mjs').write_text(
-    CORE + '\nexport {parseSVG, editSVG, serializeSVG, SAMPLE, mountStudio, repeatSVG, makeMandala, exportSVG, inspectLaser,parseCurve,dragCurve,curveText,parseGcode,resizeDocument};',
+    CORE + '\nexport {parseSVG, editSVG, serializeSVG, SAMPLE, mountStudio, repeatSVG, makeMandala, exportSVG, inspectLaser,parseCurve,dragCurve,curveText,parseGcode,resizeDocument,splitCurve,changeNode};',
     encoding='utf-8',
 )
 for test in (ROOT / 'tests').glob('test-*.html'):

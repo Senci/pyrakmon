@@ -94,6 +94,11 @@
     shortcuts?: boolean;
     temporaryPan?: boolean;
     report?: (message: string) => void;
+    onContextTarget?: (
+      path: ElementPath,
+      stage: HTMLElement,
+      event: MouseEvent,
+    ) => void;
   }
   let {
     session = $bindable(),
@@ -110,6 +115,7 @@
     shortcuts = true,
     temporaryPan = false,
     report = () => {},
+    onContextTarget,
   }: Props = $props();
   let stage: HTMLDivElement;
   let graphic: SVGSVGElement;
@@ -1190,7 +1196,7 @@
     );
   }
   function keyboard(e: KeyboardEvent) {
-    if (e.key === "Escape" && cancel()) {
+    if (!e.defaultPrevented && e.key === "Escape" && cancel()) {
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1279,6 +1285,22 @@
   bind:clientWidth={width}
   bind:clientHeight={height}
   onpointerdown={down}
+  oncontextmenu={(event) => {
+    if (!onContextTarget || event.defaultPrevented) return;
+    event.preventDefault();
+    if (gesture) return;
+    const hit = artworkHit(
+      graphic,
+      client(event),
+      tool === "node" || event.altKey,
+    );
+    if (!hit) return;
+    const current = selected.find(
+      (path) => path.length && prefix(path, hit.leaf),
+    );
+    const path = current ?? hit.path;
+    if (editable(graphic, path)) onContextTarget(path, stage, event);
+  }}
   onpointermove={update}
   onpointerup={release}
   onpointercancel={lost}

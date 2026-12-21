@@ -11,6 +11,7 @@
   } from "../document/selection";
   import {
     createSession,
+    commitDocument,
     undo,
     type DocumentSession,
     type DocumentSnapshot,
@@ -88,6 +89,12 @@
   let samplesOpen = $state(false);
   let samplesTrigger: HTMLButtonElement;
   let samplesMenu: HTMLSpanElement;
+  let contextMenu = $state.raw<{
+    x: number;
+    y: number;
+    returnTo: HTMLElement;
+  } | null>(null);
+  let contextContainer = $state<HTMLDivElement>();
   let space = $state(false);
   let shift = $state(false);
   let centerResize = $state(false);
@@ -235,6 +242,24 @@
     return result;
   });
   const selected = $derived(new Set(paths.map((path) => path.join("."))));
+  const linkedArtwork = "[data-vs-mandala], [data-vs-instance]";
+  const deleteRefusal = $derived.by(() => {
+    if (session.draft) return "Finish the active edit before deleting.";
+    if (!paths.length) return "Select artwork to delete.";
+    for (const path of paths) {
+      if (!path.length) return "The SVG root cannot be deleted.";
+      const node = nodeAt(root, path);
+      if (node?.closest(linkedArtwork) || node?.querySelector(linkedArtwork))
+        return "Linked Mandala artwork cannot be deleted.";
+      if (!node || !editable(root, path))
+        return "Only editable artwork can be deleted.";
+    }
+    return null;
+  });
+  // Preview eligibility with the same paint-order and linked-art rules as Ctrl+G.
+  const contextGroup = $derived(
+    contextMenu ? groupSelection(session, selection) : null,
+  );
   const dimensions = $derived(
     [root.getAttribute("width"), root.getAttribute("height")]
       .filter(Boolean)
@@ -320,9 +345,8 @@
     report(message);
     if (count < 2) focusCanvas();
   }
-  function groupObjects() {
+  function groupObjects(result = groupSelection(session, selection)) {
     const operands = selection;
-    const result = groupSelection(session, operands);
     if (result.status === "rejected" || !operands) {
       if (result.status === "rejected") report(result.reason, true);
       return;
@@ -338,6 +362,104 @@
       `Grouped ${operands.paths.length} objects. Undo restores the original selection.`,
     );
     focusCanvas();
+  }
+  function deleteSelection() {
+    const before = selection;
+    if (!before || deleteRefusal || canvas?.isGestureActive()) return false;
+    const count = paths.length;
+    const nextRoot = readSnapshot(session.committed);
+    const ordered = [...paths].sort((a, b) => {
+      for (let i = 0; i < Math.min(a.length, b.length); i++)
+        if (a[i] !== b[i]) return b[i] - a[i];
+      return b.length - a.length;
+    });
+    for (const path of ordered) {
+      let node: Element = nextRoot;
+      for (const index of path) node = node.children[index];
+      node.remove();
+    }
+    const next = commitDocument(
+      session,
+      snapshotSVG(session.committed.name, nextRoot),
+    );
+    if (next === session) return false;
+    selectionUndo.set(next.committed, {
+      paths: before.paths,
+      message: "Undid deletion; original selection restored",
+    });
+    session = next;
+    selection = bindSelection(next.committed, []);
+    booleanFeedback = null;
+    report(
+      `Deleted ${count} ${count === 1 ? "object" : "objects"}. Undo restores the selection.`,
+    );
+    focusCanvas();
+    return true;
+  }
+  function openContextMenu(
+    returnTo: HTMLElement,
+    path?: ElementPath,
+    point?: MouseEvent,
+  ) {
+    if (canvas?.isGestureActive()) return;
+    if (path && !session.draft && !selected.has(path.join(".")))
+      canvas?.select([path]);
+    const bounds = returnTo.getBoundingClientRect();
+    const menu = {
+      x: point?.clientX ?? bounds.left + Math.min(bounds.width / 2, 20),
+      y: point?.clientY ?? bounds.top + Math.min(bounds.height, 32),
+      returnTo,
+    };
+    contextMenu = menu;
+    clearModifiers();
+    void tick().then(() => {
+      if (contextMenu !== menu || !contextContainer) return;
+      const { offsetWidth, offsetHeight } = contextContainer;
+      contextContainer.style.left = `${Math.max(0, Math.min(menu.x, innerWidth - offsetWidth))}px`;
+      contextContainer.style.top = `${Math.max(0, Math.min(menu.y, innerHeight - offsetHeight))}px`;
+      (contextItems()[0] ?? contextContainer).focus();
+    });
+  }
+  function contextItems() {
+    return Array.from(
+      contextContainer?.querySelectorAll<HTMLButtonElement>(
+        "button:not(:disabled)",
+      ) ?? [],
+    );
+  }
+  function closeContextMenu(restoreFocus = true) {
+    const target = contextMenu?.returnTo;
+    contextMenu = null;
+    if (restoreFocus) target?.focus({ preventScroll: true });
+  }
+  function contextKeyDown(event: KeyboardEvent) {
+    if (event.key === "Tab") {
+      closeContextMenu();
+      return;
+    }
+    if (event.key === "Escape") {
+      closeContextMenu();
+    } else if (event.key === "Enter" || event.key === " ") {
+      if (!event.repeat && event.target instanceof HTMLButtonElement)
+        event.target.click();
+    } else if (["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) {
+      const items = contextItems();
+      const current = items.indexOf(event.target as HTMLButtonElement);
+      const step = event.key === "ArrowUp" ? -1 : 1;
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End" || (current < 0 && step < 0)
+            ? items.length - 1
+            : (current + step + items.length) % items.length;
+      items[next]?.focus();
+    } else {
+      // Do not run editor shortcuts while operating a menu.
+      event.stopPropagation();
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
   }
   function undoEdit() {
     cancelEdit();
@@ -370,19 +492,70 @@
     readModifiers(event);
   }
   function keyDown(event: KeyboardEvent) {
-    if (samplesOpen && event.key === "Escape" && !event.defaultPrevented) {
+    const target = event.target;
+    if (
+      event.defaultPrevented ||
+      event.isComposing ||
+      !(target instanceof HTMLElement) ||
+      target !== (app.getRootNode() as Document | ShadowRoot).activeElement
+    )
+      return;
+    if (contextMenu && contextContainer?.contains(target)) {
+      contextKeyDown(event);
+      return;
+    }
+    if (samplesOpen && event.key === "Escape") {
       samplesOpen = false;
       samplesTrigger.focus();
       event.preventDefault();
       event.stopPropagation();
       return;
     }
+    const onStage = target.hasAttribute("data-pyrakmon-canvas");
+    const layerKey = target.dataset.layerPath;
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
+    if (
+      (onStage || layerKey !== undefined) &&
+      plain &&
+      !event.repeat &&
+      (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
+    ) {
+      event.preventDefault();
+      event.stopPropagation();
+      openContextMenu(
+        target,
+        layers.find((layer) => layer.key === layerKey)?.path,
+      );
+      return;
+    }
     if (!prefs.shortcuts) return;
-    const onStage =
-      event.target instanceof Element &&
-      event.target.hasAttribute("data-pyrakmon-canvas");
     const command = shortcut(event, onStage);
-    if (onStage && !event.isComposing) readModifiers(event);
+    if (onStage) readModifiers(event);
+    const deleteKey = event.key === "Delete";
+    const nodeDelete =
+      tool === "node" && onStage && (deleteKey || event.key === "Backspace");
+    if (
+      plain &&
+      !event.shiftKey &&
+      !canvas?.isGestureActive() &&
+      (nodeDelete ||
+        (deleteKey &&
+          tool !== "node" &&
+          !target.isContentEditable &&
+          !target.closest(
+            'input, select, textarea, [role="textbox"], dialog, [role="dialog"]',
+          )))
+    ) {
+      if (nodeDelete) {
+        if (!event.repeat && !canvas?.nodeCommand("delete")) return;
+      } else if (!event.repeat) {
+        if (deleteRefusal) report(deleteRefusal, true);
+        else deleteSelection();
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (!command || canvas?.isGestureActive()) return;
     if (event.repeat && command !== "zoom") {
       event.preventDefault();
@@ -429,8 +602,10 @@
       case "smooth":
       case "symmetric":
       case "toggle":
-      case "delete":
         handled = !!canvas?.nodeCommand(command);
+        break;
+      case "delete":
+        handled = onStage && !!canvas?.nodeCommand(command);
         break;
       case "nudge": {
         const [dx, dy] = arrows[event.key as keyof typeof arrows];
@@ -503,6 +678,14 @@
       !samplesMenu.contains(event.target)
     )
       samplesOpen = false;
+    if (
+      contextMenu &&
+      event.target instanceof Node &&
+      !(
+        event.target instanceof Element && event.target.closest(".context-menu")
+      )
+    )
+      closeContextMenu(false);
   }}
 />
 <!-- svelte-ignore a11y_no_static_element_interactions (delegate keyboard shortcuts only inside the editor) -->
@@ -519,6 +702,16 @@
   bind:this={app}
   onkeydown={keyDown}
   onfocusout={(event) => {
+    if (
+      contextMenu &&
+      event.target instanceof Node &&
+      contextContainer?.contains(event.target) &&
+      !(
+        event.relatedTarget instanceof Node &&
+        contextContainer.contains(event.relatedTarget)
+      )
+    )
+      closeContextMenu(false);
     if (
       !(event.relatedTarget instanceof Element) ||
       !event.relatedTarget.hasAttribute("data-pyrakmon-canvas")
@@ -568,6 +761,14 @@
           onclick={undoEdit}
         >
           <Icon name="undo-2" />
+        </button>
+        <button
+          aria-label="Delete selection"
+          title={deleteRefusal ?? "Delete selection (Delete)"}
+          disabled={!!deleteRefusal}
+          onclick={deleteSelection}
+        >
+          <Icon name="point-off" />
         </button>
         <button
           aria-label="Repeat panel"
@@ -640,9 +841,15 @@
           <button
             type="button"
             title={layer.label}
+            data-layer-path={layer.key}
             aria-pressed={selected.has(layer.key)}
             style:--depth={Math.min(5, layer.path.length)}
             onclick={() => selectLayer(layer.path)}
+            oncontextmenu={(event) => {
+              if (event.defaultPrevented) return;
+              event.preventDefault();
+              openContextMenu(event.currentTarget, layer.path, event);
+            }}
           >
             <Icon name={layer.icon} size={15} />
             <span>{layer.label}</span>
@@ -744,6 +951,8 @@
         temporaryPan={space}
         constrain={shift}
         {report}
+        onContextTarget={(path, element, event) =>
+          openContextMenu(element, path, event)}
       />
     </div>
   </EditorShell>
@@ -757,6 +966,46 @@
     onStatus={report}
     onExport={saveCopy}
   />
+  {#if contextMenu}
+    <div
+      bind:this={contextContainer}
+      class="context-menu"
+      role="menu"
+      tabindex="-1"
+      aria-label="Canvas and Layers actions"
+    >
+      <button
+        type="button"
+        role="menuitem"
+        tabindex="-1"
+        aria-label="Delete selection"
+        disabled={!!deleteRefusal}
+        onclick={() => {
+          closeContextMenu();
+          deleteSelection();
+        }}
+      >
+        Delete selection
+      </button>
+      {#if deleteRefusal}<small role="presentation">{deleteRefusal}</small>{/if}
+      <button
+        type="button"
+        role="menuitem"
+        tabindex="-1"
+        disabled={contextGroup?.status !== "applied"}
+        onclick={() => {
+          const result = contextGroup;
+          closeContextMenu();
+          if (result?.status === "applied") groupObjects(result);
+        }}
+      >
+        Group selection
+      </button>
+      {#if contextGroup?.status === "rejected"}<small role="presentation">
+          {contextGroup.reason}
+        </small>{/if}
+    </div>
+  {/if}
   <dialog bind:this={settings} aria-label="Settings">
     <header>
       <h2>Settings</h2>
@@ -791,6 +1040,42 @@
 </div>
 
 <style>
+  .context-menu {
+    position: fixed;
+    z-index: 1000;
+    display: grid;
+    gap: 2px;
+    width: min(230px, calc(100vw - 12px));
+    top: 0;
+    left: 0;
+    padding: 5px;
+    border: 1px solid #ffffff30;
+    border-radius: 7px;
+    background: var(--vs-panel);
+    color: var(--vs-text);
+    box-shadow: 0 6px 24px #0008;
+  }
+  .context-menu small {
+    padding: 0 9px 5px;
+  }
+  .context-menu button {
+    min-height: 32px;
+    padding: 5px 9px;
+    border: 0;
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+  }
+  .context-menu button:focus-visible {
+    outline: 2px solid var(--vs-accent);
+  }
+  .context-menu button:disabled {
+    opacity: 0.5;
+  }
+  .context-menu button:not(:disabled):hover {
+    background: #ffffff18;
+  }
   .boolean-panel {
     display: grid;
     gap: 6px;

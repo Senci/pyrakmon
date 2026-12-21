@@ -22,7 +22,7 @@
     "test:canvas": "vite build --config tests/svelte-canvas-vite.config.mjs && node tests/svelte-canvas.mjs",
     "test:inspector": "node tests/svelte-inspector.mjs",
     "test:files": "bun tests/svelte-files.mjs",
-    "test:editor": "bun run build && node tests/svelte-editor.mjs"
+    "test:editor": "bun run build && node tests/svelte-editor.mjs && node tests/svelte-delete-selection.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

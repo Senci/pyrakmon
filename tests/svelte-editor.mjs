@@ -102,6 +102,7 @@ try {
       {
         Space: 32,
         Enter: 13,
+        Delete: 46,
         Escape: 27,
         ArrowRight: 39,
         ShiftLeft: 16,
@@ -124,6 +125,16 @@ try {
   const click = (label) =>
     run(`${query(`button[aria-label="${label}"]`)}.click()`);
   const tool = () => get(stage, "dataset.tool");
+  await run(
+    `(() => { const field=document.createElement('textarea'); ${query(stage)}.closest('.editor').append(field); field.value='xkeep me'; field.focus(); field.setSelectionRange(0,0); })()`,
+  );
+  await key("Delete", "Delete");
+  assert.equal(
+    await run(`document.activeElement.value`),
+    "keep me",
+    "Delete remains native in text fields",
+  );
+  await run(`document.activeElement.remove()`);
   await run(`${query(stage)}.focus()`);
   await key("Shift", "ShiftLeft", 8, "rawKeyDown");
   assert.match(await get(".status", "textContent"), /toggle selection.*45°/i);

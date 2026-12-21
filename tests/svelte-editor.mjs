@@ -191,7 +191,22 @@ try {
   );
   await key("a", "KeyA");
   await key("t", "KeyT");
-  await click("Edit seed");
+  const [seedX, seedY] = await run(`(() => {
+    const r = ${query('button[aria-label="Edit seed"]')}.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  })()`);
+  for (const type of ["mousePressed", "mouseReleased"])
+    await send("Input.dispatchMouseEvent", {
+      type,
+      x: seedX,
+      y: seedY,
+      button: "left",
+      clickCount: 1,
+    });
+  assert.ok(
+    await run(`document.activeElement.matches(${JSON.stringify(stage)})`),
+    "Edit seed restores keyboard focus to the canvas",
+  );
   await key("2", "Digit2");
   assert.equal(
     await run(

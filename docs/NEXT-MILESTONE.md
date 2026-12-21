@@ -4,10 +4,12 @@ Ship a predictable editing workflow in the browser and Hermes Desktop. The proje
 
 ## Milestones
 
-- [ ] **1. Ship the gesture fixes.** Review the local Shift-drag and Shift-drawing changes. Verify native mouse and keyboard behavior, committed geometry, and one-step Undo. Run the full quality suite, commit using the configured repository identity, push to public `main`, and verify CI on the exact commit.
-- [ ] **2A. Qualify the Hermes plugin.** After stage 1, use an isolated Hermes Desktop session to test opening the editor, keyboard focus, shortcut conflicts, Undo, and SVG export in the split pane. Verify rollback. A browser pass does not replace this check. Do not replace the installed plugin without explicit approval.
-- [ ] **2B. Improve grouped editing.** Run alongside 2A. Use Affinity’s documented gestures and Boolean behavior as design references. Support ordinary closed shapes in selected groups and across transformed parents where paint order, geometry, and units can be preserved. Explain unsupported selections before execution. Preserve linked mandalas and prove one-step Undo.
+- [x] **1. Ship the gesture fixes.** Shift-drag and Shift-drawing shipped in `eed4fa42b999a8a6dc7e9dcd95daacd755ad13a6`. Full local quality and GitHub Quality run `50715783343` passed. Chromium verified committed geometry and one-step Undo at desktop and split-pane sizes.
+- [x] **2A. Qualify the Hermes plugin.** Isolated Hermes Desktop on `eed4fa4` passed the candidate and legacy smoke tests, linked editing in a Classic split pane, editor-local `Z` Undo, and 120 mm SVG export and reopen. Removing the candidate allowed the legacy route to open, edit, and undo again. The installed plugin was not changed. Recheck the native smoke on the final candidate.
+- [x] **2B. Improve grouped editing.** Integrated locally in `aa424cd`. Affinity’s documented Boolean behavior informed paint placement. Eligible groups and selections across transformed parents preserve units and paint order; invalid selections explain their refusal before clipping. Production Chromium verified physical SVG export and reopen, one-step Undo, and linked artwork preservation. The full local quality gate passed.
 - [ ] **3. Verify whole projects.** After both lanes, run a simple drawing, a linked mandala, and a laser-oriented SVG through import, edit, Undo, export, and reopen. Exercise selection, grouping, transforms, drawing, and the Inspector with real pointer and keyboard input at desktop and split-pane sizes. Capture screenshots and fix the biggest friction with regression tests.
+  - [x] Chromium acceptance: simple drawing, linked rosette, and laser tag at 400×760 and 1280×760. SVG dimensions, geometry, byte-exact Undo/export and clean reopen passed. Fixed the Edit seed focus handoff and repeated the rosette workflow at both widths without clicking the Node tool.
+  - [ ] Recheck the integrated candidate in isolated Hermes and verify exact-head public CI.
 
 ## Release gate
 

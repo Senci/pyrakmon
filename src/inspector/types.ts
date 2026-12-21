@@ -15,6 +15,7 @@ export interface InspectorProps {
     repeatGhosts?: readonly ElementPath[],
   ) => void;
   active?: boolean;
+  onEditSeed?: () => void;
   onResetPivot?: () => void;
 }
 

@@ -675,6 +675,7 @@
         {panel}
         active={rightOpen}
         onPanelChange={(value) => (panel = value)}
+        onEditSeed={focusCanvas}
         onResetPivot={() => canvas?.resetPivot()}
         onUpdate={updateInspector}
       />

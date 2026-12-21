@@ -54,6 +54,7 @@
     onPanelChange,
     onUpdate,
     active = true,
+    onEditSeed,
     onResetPivot,
   }: InspectorProps = $props();
   const branchGroup = $props.id();
@@ -304,6 +305,7 @@
     const next = token ? cancelDraft(session, token) : session;
     onUpdate(next, bindSelection(next.committed, [linked.seed]));
     onPanelChange("style");
+    onEditSeed?.();
   }
 </script>
 

@@ -1,14 +1,31 @@
+import type { ObjectEdit } from "../document/object-edits";
+
 export const tools = [
   ["select", "Select tool", "mouse-pointer-2", "1"],
   ["node", "Node tool", "spline", "2"],
   ["hand", "Pan tool", "hand", "3"],
   ["rect", "Draw rectangle", "square", "4"],
   ["ellipse", "Draw ellipse", "circle", "5"],
+  ["pen", "Pen Tool", "pen-tool", "P"],
 ] as const;
+
+export const objectCommands = [
+  ["duplicate", "Duplicate", "D", "mod+d"],
+  ["ungroup", "Ungroup", "Shift G", "mod+shift+g"],
+  ["forward", "Bring forward", "]", "mod+]"],
+  ["backward", "Send backward", "[", "mod+["],
+  ["front", "Bring to front", "Shift ]", "mod+shift+]"],
+  ["back", "Send to back", "Shift [", "mod+shift+["],
+] as const satisfies readonly [ObjectEdit, string, string, string][];
+
+export const modLabel = isMac() ? "Cmd" : "Ctrl";
 
 // Entries drive both dispatch and the Guide. Aliases intentionally stay out of the Guide.
 const rows = [
-  ...tools.map(([id, name, , key]) => ["Tools", key, name, id, [key]] as const),
+  ...tools.map(
+    ([id, name, , key]) =>
+      ["Tools", key, name, id, [key.toLowerCase()]] as const,
+  ),
   ["Navigate", "Q / W", "Previous / next object or node", "step", ["q", "w"]],
   [
     "Navigate",
@@ -26,11 +43,28 @@ const rows = [
   ["Curves", "B", "Open / close subpath", "toggle", ["b"]],
   ["Curves", "X", "Delete node", "delete", ["x"]],
   ["Curves", "Arrows", "Nudge active node (Shift: ×10)", "nudge", []],
-  ["Edit", "Z / Ctrl Z", "Undo", "undo", ["z", "mod+z"]],
-  ["Edit", "Ctrl G", "Group selection", "group", ["mod+g"]],
-  ["Edit", "R", "Open Repeat", "repeat", ["r", "p"]],
+  ["Edit", `Z / ${modLabel} Z`, "Undo", "undo", ["z", "mod+z"]],
+  [
+    "Edit",
+    `Shift Z / ${modLabel} Shift Z`,
+    "Redo",
+    "redo",
+    ["shift+z", "mod+shift+z"],
+  ],
+  ["Edit", `${modLabel} G`, "Group selection", "group", ["mod+g"]],
+  ...objectCommands.map(
+    ([id, name, keys, binding]) =>
+      ["Edit", `${modLabel} ${keys}`, name, id, [binding]] as const,
+  ),
+  ["Edit", "R", "Open Repeat", "repeat", ["r"]],
   ["Edit", "T", "Open Mandala", "mandala", ["t", "m"]],
-  ["Edit", "Enter", "Apply Repeat when panel is open", "apply", ["Enter"]],
+  [
+    "Edit",
+    "Enter",
+    "Finish an open Pen path or apply Repeat",
+    "apply",
+    ["Enter"],
+  ],
   [
     "Canvas",
     "Space + drag",
@@ -54,7 +88,7 @@ export const guideGroups = [...new Set(rows.map(([group]) => group))].map(
     entries: rows
       .filter((row) => row[0] === group)
       .map(([, keys, label, command]) => ({
-        keys: command === "group" && isMac() ? "Cmd G" : keys,
+        keys,
         label,
         command,
       })),
@@ -97,19 +131,26 @@ export function shortcut(event: KeyboardEvent, stage: boolean) {
     return;
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
   if (event.ctrlKey || event.metaKey) {
-    if (event.shiftKey) return;
-    if (key === "z") return bindings.get("mod+z");
+    if (key === "z" && !event.shiftKey) return bindings.get("mod+z");
     if (
-      key === "g" &&
-      (isMac()
-        ? event.metaKey && !event.ctrlKey
-        : event.ctrlKey && !event.metaKey)
+      isMac()
+        ? !event.metaKey || event.ctrlKey
+        : !event.ctrlKey || event.metaKey
     )
-      return bindings.get("mod+g");
-    return;
+      return;
+    const bracket =
+      event.code === "BracketLeft"
+        ? "["
+        : event.code === "BracketRight"
+          ? "]"
+          : key;
+    return bindings.get(`mod+${event.shiftKey ? "shift+" : ""}${bracket}`);
   }
   if (event.code === "Space") return stage ? "space" : undefined;
-  if (key === "Enter" && target?.closest('button, a[href], [role="button"]'))
+  if (
+    key === "Enter" &&
+    target?.closest('button, summary, a[href], [role="button"]')
+  )
     return;
   if (Object.hasOwn(arrows, key)) return stage ? "nudge" : undefined;
   return bindings.get(

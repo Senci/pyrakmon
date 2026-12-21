@@ -1,4 +1,5 @@
 import type { ElementPath } from "../document/selection";
+import { bindingAttrs, unlinkChangedPaint } from "../swatches/global";
 import {
   editSVG,
   exportSVG,
@@ -90,6 +91,16 @@ export function changeProperties(
   for (const [key, value] of fields) {
     if (value !== (node.getAttribute(key) ?? ""))
       next = editSVG(next, path, key, value);
+    const target =
+      key === "fill" || key === "fill-opacity"
+        ? "fill"
+        : key === "stroke" || key === "stroke-opacity"
+          ? "stroke"
+          : null;
+    if (target && node.hasAttribute(bindingAttrs[target])) {
+      if (next === root) next = root.cloneNode(true) as SVGSVGElement;
+      unlinkChangedPaint(nodeAt(next, path)!, key);
+    }
   }
   if (next !== root) {
     const linked = patternAt(next, path);

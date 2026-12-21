@@ -2,7 +2,7 @@ name: Quality
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/faster-everyday-editing]
   pull_request:
     branches: [main]
 

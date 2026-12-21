@@ -28,7 +28,9 @@ const chrome = spawn(
   { stdio: "ignore" },
 );
 const exited = once(chrome, "exit");
+const trace = process.env.TRACE_CANVAS_POINTER === "1";
 let ws;
+let dumpPointerTrace;
 try {
   let port;
   for (let i = 0; i < 100 && !port; i++) {
@@ -97,6 +99,9 @@ try {
     url: `http://127.0.0.1:${server.httpServer.address().port}/svelte-canvas.html`,
   });
   await send("Page.bringToFront");
+  // Keep the headless test page focused while testing ordinary gestures. A
+  // real browser blur cancels capture, even if focus returns before the move.
+  await send("Emulation.setFocusEmulationEnabled", { enabled: true });
 
   for (let i = 0; i < 60 && !(await run("!!window.canvasTest")); i++)
     await delay(30);
@@ -107,6 +112,26 @@ try {
   await run(`addEventListener('pointermove', (e) => {
     window.__lastCanvasMove = [e.clientX, e.clientY];
   }, true)`);
+  if (trace) {
+    await run(`(() => {
+      const label = el => el instanceof Element ?
+        [el.localName, el.id, el.getAttribute('class'), el.getAttribute('data-handle'), el.closest('[data-vs-instance]')?.getAttribute('data-vs-instance')] : [];
+      const events = [];
+      const types = ['pointerdown', 'pointermove', 'pointerup', 'pointercancel', 'gotpointercapture', 'lostpointercapture'];
+      for (const type of types) addEventListener(type, e => {
+        const stage = e.target.closest?.('[data-pyrakmon-canvas]');
+        events.push({ type, trusted: e.isTrusted, xy: [e.clientX, e.clientY], button: e.button, buttons: e.buttons,
+          id: e.pointerId, target: label(e.target), hit: label(document.elementFromPoint(e.clientX, e.clientY)),
+          stage: !!stage, captured: !!stage?.hasPointerCapture(e.pointerId), t: Math.round(e.timeStamp) });
+        if (events.length > 32) events.shift();
+      }, true);
+      window.__pointerTrace = () => ({ events: events.splice(0),
+        tool: document.querySelector('[data-pyrakmon-canvas]')?.dataset.tool,
+        pending: [...document.querySelectorAll('[data-marquee-path]')].map(el => el.dataset.marqueePath) });
+    })()`);
+    dumpPointerTrace = async (label) =>
+      console.log(label, JSON.stringify(await run("window.__pointerTrace()")));
+  }
   const point = (id, x, y) =>
     run(
       `[...Object.values((()=>{const p=new DOMPoint(${x},${y}).matrixTransform(document.querySelector(${JSON.stringify(id)}).getScreenCTM());return {x:p.x,y:p.y}})())]`,
@@ -785,17 +810,45 @@ try {
     const r = document.querySelector('#curve').getBoundingClientRect();
     return [[r.left - 4, r.top - 4], [r.right + 4, r.bottom + 4]];
   })()`);
+  await dumpPointerTrace?.("Before linked seed marquee");
+  if (trace) console.log("Linked seed marquee endpoints", seedStart, seedEnd);
   await start(seedStart);
   await move(seedEnd);
+  await dumpPointerTrace?.("Linked seed marquee held");
   assert.deepEqual(
     await pendingPaths(),
     [[2, 0, 0, 0, 0]],
     "a box around one editable seed path previews that path, not the replica-expanded group",
   );
   await end(seedEnd);
+  await dumpPointerTrace?.("Linked seed marquee released");
   assert.deepEqual((await state()).selection, [[2, 0, 0, 0, 0]]);
   assert.equal((await state()).exported, linkedExport);
   await run("canvasTest.selectLayer([2,0,0,0])");
+
+  // Focus emulation must not suppress a deliberate focus change in the page.
+  await run(`(() => {
+    const button = document.createElement('button');
+    button.id = 'outside-canvas';
+    button.textContent = 'Outside the canvas';
+    document.querySelector('main').append(button);
+  })()`);
+  const beforeBlur = await state();
+  await start(seedStart);
+  await move(seedEnd);
+  assert.deepEqual(await pendingPaths(), [[2, 0, 0, 0, 0]]);
+  await press("Tab", "Tab", 9);
+  assert.equal(await run("document.activeElement.id"), "outside-canvas");
+  assert.deepEqual(await pendingPaths(), [], "blur clears the seed preview");
+  await end(seedEnd);
+  assert.deepEqual(
+    await state(),
+    beforeBlur,
+    "blur does not commit the marquee",
+  );
+  await run(`document.querySelector('#outside-canvas').remove()`);
+  await run(`document.querySelector('[data-pyrakmon-canvas]').focus()`);
+
   await press("2", "Digit2", 50);
   assert.deepEqual(
     (await state()).selection,
@@ -990,6 +1043,9 @@ try {
   console.log(
     "PASS canvas: live marquee and ghost hit priority, whole groups and drilldown, themed overlays, transforms, linked multi-anchor editing, exact path topology, export isolation, cancellation and undo",
   );
+} catch (error) {
+  await dumpPointerTrace?.("Canvas failure").catch(() => {});
+  throw error;
 } finally {
   ws?.close();
   chrome.kill("SIGKILL");

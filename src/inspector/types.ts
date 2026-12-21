@@ -1,7 +1,8 @@
 import type { ElementPath, SnapshotSelection } from "../document/selection";
 import type { DocumentSession } from "../document/session";
+import type { ArtworkPaintPick } from "../swatches/paint";
 
-export type InspectorPanel = "style" | "repeat" | "mandala";
+export type InspectorPanel = "style" | "color" | "repeat" | "mandala";
 
 export interface InspectorProps {
   session: DocumentSession;
@@ -17,6 +18,7 @@ export interface InspectorProps {
   active?: boolean;
   onEditSeed?: () => void;
   onResetPivot?: () => void;
+  onPickArtwork?: (pick: ArtworkPaintPick) => void;
 }
 
 export interface RangeSpec {

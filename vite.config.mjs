@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { svgCore } from "./scripts/svg-core.mjs";
 import { hermesImports, verifyArtifact } from "./scripts/host-artifact.mjs";
+import { verifiedNotices } from "./scripts/cmyk/assemble.mjs";
 
 const notices = [
   "./LICENSE",
@@ -10,6 +11,7 @@ const notices = [
   "./src/geometry/THIRD_PARTY_NOTICES.md",
   "./src/ui/LUCIDE-LICENSE.md",
   "./src/ui/TABLER-LICENSE.md",
+  "./src/swatches/TAILWIND-LICENSE.md",
 ]
   .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   .join("\n");
@@ -17,7 +19,12 @@ const notices = [
 export default defineConfig(({ mode }) => {
   const hermes = mode === "hermes";
   const target = hermes ? "hermes" : "browser";
+  const cmyk = process.env.PYRAKMON_CMYK === "1";
+  const linkedNotices = cmyk
+    ? `\n${verifiedNotices().replaceAll("*/", "* /")}`
+    : "";
   return {
+    define: { "import.meta.env.PYRAKMON_CMYK": JSON.stringify(cmyk) },
     plugins: [
       svgCore(),
       svelte({ emitCss: false }),
@@ -33,7 +40,10 @@ export default defineConfig(({ mode }) => {
       },
       rolldownOptions: {
         external: hermes ? hermesImports : [],
-        output: { codeSplitting: false, banner: `/*!\n${notices}*/` },
+        output: {
+          codeSplitting: false,
+          banner: `/*!\n${notices}${linkedNotices}*/`,
+        },
       },
     },
   };

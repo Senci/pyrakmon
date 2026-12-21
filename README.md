@@ -11,7 +11,7 @@ bun install --frozen-lockfile
 bun run build
 ```
 
-Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without a server. Start with the rosette or laser tag sample, or open/drop an SVG. Export creates a new copy; it does not overwrite the source.
+Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without a server. Start with a sample or open/drop an SVG. The Samples menu includes Flowing Ribbon, Curled Interlace and Asymmetric Wave: 120 × 120 mm linked mandalas made from open strokes, with no border rings. Open Mandala → Edit seed to change every copy. SVG export preserves the artwork and size, but reopens as ordinary SVG without the editor’s links. Export never overwrites the source.
 
 `build/pyrakmon/hermes/plugin.js` is the single-module Hermes candidate (`pyrakmon-svelte`). Building and testing it does **not** install it. Do not copy it over `vector-studio/plugin.js`. In Hermes, use **Z** or the **Undo** button for artwork undo: Hermes may reserve Ctrl/Cmd+Z for its own actions.
 

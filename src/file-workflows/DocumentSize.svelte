@@ -90,7 +90,10 @@
         blank ? "untitled.svg" : session.committed.name,
         root,
       );
-      const applied = commitDocument(session, next);
+      const applied = commitDocument(
+        session,
+        blank ? { ...next, palettes: [] } : next,
+      );
       if (applied !== session) onSession(applied, blank ? "blank" : "resize");
       dialog.close();
       onStatus?.(

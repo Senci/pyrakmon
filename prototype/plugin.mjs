@@ -15,15 +15,19 @@ function checkValue(key, value) {
   if ((key==='stroke'||key==='fill') && !/^(?:[a-z]+|#[\da-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\-/\s]+\))$/i.test(value.trim())) throw Error('Only solid colors or none are supported for '+key+'.');
   if (/[\\<>]/.test(value) || /url\s*\(/i.test(value)) throw Error('Unsupported value for '+key+'.');
 }
-function parseSVG(text) {
-  if (text.length > 1500000 || /<!DOCTYPE|<!ENTITY/i.test(text)) throw Error('SVG is too large or contains a document type.');
+function parseSVG(text) { return parseAllowedSVG(text); }
+const svgTextLimit = 1500000;
+function parseAllowedSVG(text, projectAttribute) {
+  if (text.length > svgTextLimit || /<!DOCTYPE|<!ENTITY/i.test(text)) throw Error('SVG is too large or contains a document type.');
   const doc = new DOMParser().parseFromString(text,'image/svg+xml');
   const svg = doc.documentElement;
   if (svg.namespaceURI!==NS || svg.localName!=='svg' || doc.querySelector('parsererror')) throw Error('Not a valid SVG document.');
+  if (projectAttribute && [...doc.childNodes].some(node=>node.nodeType===7)) throw Error('Unsupported SVG processing instruction.');
   function walk(node,depth) {
     if(depth>32 || node.namespaceURI!==NS || !geometry.has(node.localName) || (depth && node.localName==='svg')) throw Error('Unsupported SVG element: '+node.localName);
     for (const attr of node.attributes) {
       if (node===svg && attr.name==='xmlns' && attr.value===NS) continue;
+      if (!attr.namespaceURI && projectAttribute?.(node,attr)) continue;
       if (attr.namespaceURI || !allowed(node.localName,attr.name)) throw Error('Unsupported SVG attribute: '+attr.name);
       checkValue(attr.name,attr.value);
     }
@@ -231,6 +235,10 @@ function validateMandala(o){
   if(!Number.isInteger(o.copies)||o.copies<2||o.copies>48||!Number.isInteger(o.rings)||o.rings<1||o.rings>6||o.copies*o.rings>144)throw Error('Use 2–48 petals, 1–6 rings, and at most 144 instances.');
   if(![o.phase,o.ratio,o.twist,o.cx,o.cy].every(n=>Number.isFinite(n)&&Math.abs(n)<=1000000)||o.ratio<.25||o.ratio>1)throw Error('Ring scale must be 0.25–1. All fields need a number.');
 }
+function mandalaTransform(o,ring,copy){
+  const a=rounded((o.phase+o.twist*ring+360*copy/o.copies)%360), scale=rounded(o.ratio**ring);
+  return a==='0'&&scale==='1'?null:`translate(${rounded(o.cx)} ${rounded(o.cy)}) rotate(${a}) scale(${scale}) translate(${rounded(-o.cx)} ${rounded(-o.cy)})`;
+}
 function refreshMandala(root,path,o){
   validateMandala(o);
   const group=nodeAt(root,path), seed=group.firstElementChild.firstElementChild;
@@ -241,23 +249,28 @@ function refreshMandala(root,path,o){
   group.setAttribute('data-vs-mandala',JSON.stringify(o));
   for(let ring=0;ring<o.rings;ring++)for(let copy=0;copy<o.copies;copy++){
     const first=ring===0&&copy===0, w=first?group.firstElementChild:root.ownerDocument.createElementNS(NS,'g');
-    const a=rounded((o.phase+o.twist*ring+360*copy/o.copies)%360), scale=rounded(o.ratio**ring);
     w.setAttribute('data-vs-instance',String(ring*o.copies+copy));
-    if(a==='0'&&scale==='1')w.removeAttribute('transform');else w.setAttribute('transform',`translate(${rounded(o.cx)} ${rounded(o.cy)}) rotate(${a}) scale(${scale}) translate(${rounded(-o.cx)} ${rounded(-o.cy)})`);
+    const transform=mandalaTransform(o,ring,copy);
+    if(transform===null)w.removeAttribute('transform');else w.setAttribute('transform',transform);
     if(!first){const clone=seed.cloneNode(true);for(const n of [clone,...clone.querySelectorAll('[id]')])if(n.id){const base=n.id+`-r${ring+1}-${copy+1}`;let id=base,j=1;while(ids.has(id))id=base+'-'+j++;ids.add(id);n.id=id;}w.append(clone);group.append(w);}
   }
 }
+const globalPaintAttrs=['data-vs-global-fill','data-vs-global-stroke'];
+const globalPaintSelector=globalPaintAttrs.map(key=>`[${key}]`).join(',');
 function makeMandala(root,path,options){
   const active=patternPath(root,path), next=root.cloneNode(true);
   if(active){refreshMandala(next,active,options);return {svg:next,path:active};}
   const seed=nodeAt(next,path);
   if(!path.length||!seed||!shapeTags.includes(seed.localName)||seed.querySelector('[data-vs-mandala]'))throw Error('Select one shape or an ordinary group as your seed.');
+  // Linked Mandala instances own their own regeneration; keep resolved seed paint only.
+  for(const node of [seed,...seed.querySelectorAll(globalPaintSelector)])for(const attr of globalPaintAttrs)node.removeAttribute(attr);
   const group=next.ownerDocument.createElementNS(NS,'g'), wrapper=next.ownerDocument.createElementNS(NS,'g');seed.replaceWith(group);wrapper.append(seed);group.append(wrapper);refreshMandala(next,path,options);
   return {svg:next,path};
 }
 function exportSVG(root){
   const out=root.cloneNode(true);
   for(const e of out.querySelectorAll('[data-vs-mandala],[data-vs-instance]')){e.removeAttribute('data-vs-mandala');e.removeAttribute('data-vs-instance');}
+  for(const node of out.querySelectorAll(globalPaintSelector))for(const attr of globalPaintAttrs)node.removeAttribute(attr);
   return serializeSVG(out);
 }
 function inspectLaser(root){
@@ -321,10 +334,16 @@ function repeatSVG(root,path,{count,angle,scale,x,y,cx,cy,strokeDelta,branches=1
   }
   return {svg,last:final,total};
 }
+function svgViewBox(raw){
+  const fields=raw.trim().split(/\s*,\s*|\s+/);
+  if(fields.length!==4||!fields.every(s=>/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(s)))return null;
+  const vb=fields.map(Number);
+  return vb.every(Number.isFinite)&&vb[2]>0&&vb[3]>0&&Number.isFinite(vb[0]+vb[2])&&Number.isFinite(vb[1]+vb[3])?vb:null;
+}
 function artBox(svg){
-  const vb=(svg.getAttribute('viewBox')||'').trim().split(/[ ,]+/).map(Number);
-  if(vb.length===4&&vb.every(Number.isFinite)&&vb[2]>0&&vb[3]>0)return vb;
-  const length=k=>{const m=(svg.getAttribute(k)||'').trim().match(/^(\d*\.?\d+)(px|mm|cm|in|pt|pc)?$/);return m?Number(m[1])*({px:1,mm:96/25.4,cm:96/2.54,in:96,pt:96/72,pc:16}[m[2]||'px']):0;};
+  const vb=svgViewBox(svg.getAttribute('viewBox')||'');
+  if(vb)return vb;
+  const length=k=>{const parsed=svgLength(svg.getAttribute(k));const px=parsed?parsed.value*unitsPx[parsed.unit]:0;return Number.isFinite(px)?px:0;};
   return [0,0,length('width')||300,length('height')||150];
 }
 const icons={

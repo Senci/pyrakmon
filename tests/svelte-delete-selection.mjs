@@ -225,12 +225,20 @@ try {
   await key("ArrowDown", 40);
   assert.equal(await activeText(), "Group selection");
   await key("ArrowDown", 40);
-  assert.equal(await activeText(), "Delete selection", "menu navigation wraps");
+  assert.equal(
+    await run("document.activeElement.getAttribute('aria-label')"),
+    "Duplicate",
+  );
   await key("End", 35);
-  assert.equal(await activeText(), "Group selection");
+  assert.equal(
+    await run("document.activeElement.getAttribute('aria-label')"),
+    "Bring to front",
+  );
+  await key("ArrowDown", 40);
+  assert.equal(await activeText(), "Delete selection", "menu navigation wraps");
   await key("Home", 36);
   assert.equal(await activeText(), "Delete selection");
-  await key("End", 35);
+  await key("ArrowDown", 40);
   await key("Enter", 13);
   assert.equal(
     await run(`${query(`${artwork} #first`)}.parentElement.localName`),
@@ -531,6 +539,7 @@ try {
   await run(
     `Array.from(document.querySelectorAll('.samples button')).find(button => button.textContent.trim() === 'Rosette sample').click()`,
   );
+  await clickAt("dialog[open] .replacement-discard");
   await waitFor(
     () => run(`document.querySelectorAll('[data-vs-mandala]').length > 0`),
     "linked rosette sample loads",

@@ -21,6 +21,15 @@
 - **Shift-drag from an unselected object — fixed:** Add the object to the selection and begin the constrained move in one gesture. Chromium checked committed geometry, an untouched sibling and one-step Undo at 400, 700 and 1280 px.
 - **Shift-drawing — fixed:** Rectangle and Ellipse tools produce squares and circles with Shift, from preview through release. The production audit verified drawing, Inspector edits, byte-exact Undo and an SVG export/reopen at 400 and 1280 px.
 
+## Object commands
+
+- Right-click artwork or a Layers row, or press Shift+F10 with the canvas or row focused. The menu and Guide show the same editor shortcuts.
+- **Duplicate** (Ctrl/Cmd+D) places a copy directly above each original at the same coordinates and selects the copies.
+- **Ungroup** (Ctrl/Cmd+Shift+G) replaces one ordinary group with its children in the same paint order. Group opacity and other effects that would change the result are refused.
+- **Bring forward / Send backward** (Ctrl/Cmd+] or [) move the selection by one sibling. Add Shift for **Bring to front / Send to back**. Stacking keeps the selected siblings in relative order, requires a common parent, and won't cross linked Mandala artwork.
+- Each successful command takes one Undo step. Undo restores the original artwork and selection.
+- Use **Redo** or Shift+Z in the focused editor to replay an edit, with object selection restored where available. In the browser, Ctrl/Cmd+Shift+Z also works. A new committed edit branches the history; previews and canceled edits do not.
+
 ## Interaction references
 
 - Affinity Designer's [Transform panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/transformPanel.html) and [Stroke panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/strokePanel.html) put precise geometry and appearance controls next to the selection, separately from raw path attributes. Pyrakmon applies individual text edits on Enter or focus loss, cancels unfinished entries on Escape, and keeps one Undo step per edit.

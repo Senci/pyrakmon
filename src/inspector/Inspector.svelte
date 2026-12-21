@@ -35,6 +35,24 @@
   } from "./properties";
   import RangeField from "./RangeField.svelte";
   import FillField from "./FillField.svelte";
+  import ColorSwatches from "../swatches/ColorSwatches.svelte";
+  import type { Conversion } from "../swatches/cmyk/convert";
+  import { deriveDocumentPalette } from "../swatches/document-colors";
+  import { readPaint, type PaintTarget } from "../swatches/paint";
+  import {
+    validateDocumentPalettes,
+    type Palette,
+    type Swatch,
+  } from "../swatches/palettes";
+  import {
+    bindingAttrs,
+    bindPaint,
+    canBindPaint,
+    hasPaletteBindings,
+    readBinding,
+    updateBindings,
+    type PaletteRename,
+  } from "../swatches/global";
   import {
     artCenter,
     branching,
@@ -56,10 +74,12 @@
     active = true,
     onEditSeed,
     onResetPivot,
+    onPickArtwork,
   }: InspectorProps = $props();
   const branchGroup = $props.id();
   const panels = [
     ["style", "Properties"],
+    ["color", "Color & Swatches"],
     ["repeat", "Repeat"],
     ["mandala", "Mandala"],
   ] as const;
@@ -89,6 +109,7 @@
   );
   let free = $derived(active && (!session.draft || ownsCurrent));
   let strokeValue = $state<number | null>(null);
+  let lastCmyk = $state.raw<Conversion | null>(null);
   let status = $state("");
   let lastRepeat = $state.raw<{
     snapshot: DocumentSnapshot;
@@ -197,10 +218,46 @@
     return next;
   }
 
+  function setDocumentPalettes(
+    input: readonly Palette[],
+    rename?: PaletteRename,
+  ) {
+    if (!active || session.draft)
+      throw Error("Finish or cancel the current edit first.");
+    const palettes = validateDocumentPalettes(input);
+    const art = readSnapshot(committed);
+    updateBindings(art, palettes, rename);
+    const next = commitDocument(session, {
+      ...snapshotSVG(committed.name, art),
+      palettes,
+    });
+    if (next !== session)
+      onUpdate(
+        next,
+        selection ? bindSelection(next.committed, paths ?? []) : null,
+      );
+  }
+
+  function setBinding(target: PaintTarget, palette?: string, swatch?: Swatch) {
+    if (!path || !free || !canBindPaint(node)) return false;
+    const art = readSnapshot(committed);
+    const shape = nodeAt(art, path)!;
+    if (palette && swatch) bindPaint(shape, target, palette, swatch);
+    else shape.removeAttribute(bindingAttrs[target]);
+    return !!apply(art, path);
+  }
+
   function setProperty(key: string, value: string, finish = true) {
+    return setProperties([[key, value]], finish);
+  }
+
+  function setProperties(
+    values: readonly (readonly [string, string])[],
+    finish = true,
+  ) {
     if (!path || locked || !free) return false;
     try {
-      const art = changeProperties(root, path, [[key, value]]);
+      const art = changeProperties(root, path, values);
       status = "";
       if (finish) apply(art, path);
       else preview(art);
@@ -446,6 +503,33 @@
     {:else}
       <p>Select the document or one object to edit its properties.</p>
     {/if}
+  {:else if panel === "color"}
+    <ColorSwatches
+      disabled={!fields.includes("fill") || locked || !free}
+      reason={locked
+        ? "Generated copy: edit the linked seed instead."
+        : !fields.includes("fill")
+          ? "Select one object to edit its paint."
+          : !free
+            ? "Finish or cancel the current edit first."
+            : ""}
+      selectionKey={`${committed.name}:${pathKey ?? ""}`}
+      fill={readPaint(node, "fill")}
+      stroke={readPaint(node, "stroke")}
+      onPaint={setProperties}
+      bind:lastCmyk
+      {onPickArtwork}
+      documentKey={committed}
+      documentPalettes={committed.palettes ?? []}
+      onDocumentPalettes={setDocumentPalettes}
+      hasDocumentLinks={(name) => hasPaletteBindings(root, name)}
+      canDerive={active && !session.draft}
+      onDerive={(name) => deriveDocumentPalette(root, name)}
+      canLink={canBindPaint(node)}
+      fillBinding={readBinding(node, "fill")?.join(" / ")}
+      strokeBinding={readBinding(node, "stroke")?.join(" / ")}
+      onLink={setBinding}
+    />
   {:else if panel === "repeat"}
     <div class="actions">
       <button

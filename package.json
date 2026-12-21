@@ -18,11 +18,12 @@
     "check:security": "bash scripts/quality-security.sh",
     "release:preview": "node scripts/release-preview.mjs",
     "check:quality": "node tests/release-preview.mjs && bun run check:types && bun run check:lint && bun run check:format && bun run test:document && bun test tests/svelte-theme.test.ts && bun run test:shell && bun run test:canvas && bun run test:inspector && bun run test:files && bun run test:spike && bun run test:curve && bun run test:boolean && bun run test:editor && node tests/svelte-grouping.mjs && bun run check:security",
-    "test:boolean": "bun test tests/svelte-boolean.test.ts && bun tests/svelte-boolean.mjs",
+    "test:boolean": "bun test tests/svelte-boolean.test.ts tests/svelte-expand-stroke.test.ts && bun tests/svelte-boolean.mjs",
     "test:canvas": "vite build --config tests/svelte-canvas-vite.config.mjs && node tests/svelte-canvas.mjs",
     "test:inspector": "node tests/svelte-inspector.mjs",
     "test:files": "bun tests/svelte-files.mjs",
-    "test:editor": "bun run build && node tests/svelte-editor.mjs && node tests/svelte-delete-selection.mjs"
+    "test:swatches": "bun test tests/svelte-swatches.test.ts tests/svelte-ase.test.ts && node tests/svelte-swatches.mjs",
+    "test:editor": "bun run build && node tests/svelte-import-diagnostics.mjs && node tests/svelte-editor.mjs && node tests/svelte-delete-selection.mjs && node tests/svelte-compact-identity.mjs && node tests/svelte-object-commands.mjs && node tests/svelte-precision.mjs && node tests/svelte-pen.mjs && bun run test:swatches"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -1,7 +1,10 @@
+import { validateDocumentPalettes, type Palette } from "../swatches/palettes";
+
 /** An adapter-owned text payload, never a live DOM tree. */
 export interface DocumentSnapshot {
   readonly name: string;
   readonly artwork: string;
+  readonly palettes?: readonly Palette[];
 }
 
 export interface DocumentDraft {
@@ -15,16 +18,36 @@ export interface DocumentSession {
   readonly draft: DocumentDraft | null;
   /** Oldest to newest; the last entry is the next undo target. */
   readonly history: readonly DocumentSnapshot[];
+  /** Farthest to nearest; the last entry is the next redo target. */
+  readonly future: readonly DocumentSnapshot[];
 }
 
 const historyLimit = 25;
+const emptyHistory: readonly DocumentSnapshot[] = Object.freeze([]);
 
-function own(input: DocumentSnapshot): DocumentSnapshot {
-  return Object.freeze({ name: input.name, artwork: input.artwork });
+function own(
+  input: DocumentSnapshot,
+  previous?: DocumentSnapshot,
+): DocumentSnapshot {
+  const palettes =
+    input.palettes === undefined || input.palettes === previous?.palettes
+      ? previous?.palettes
+      : validateDocumentPalettes(input.palettes);
+  return Object.freeze({
+    name: input.name,
+    artwork: input.artwork,
+    ...(palettes ? { palettes } : {}),
+  });
 }
 
 function same(a: DocumentSnapshot, b: DocumentSnapshot): boolean {
-  return a.name === b.name && a.artwork === b.artwork;
+  return (
+    a.name === b.name &&
+    a.artwork === b.artwork &&
+    (b.palettes === undefined ||
+      a.palettes === b.palettes ||
+      JSON.stringify(a.palettes ?? []) === JSON.stringify(b.palettes))
+  );
 }
 
 /** A new session is also the boundary for loading an unrelated document. */
@@ -32,7 +55,8 @@ export function createSession(input: DocumentSnapshot): DocumentSession {
   return Object.freeze({
     committed: own(input),
     draft: null,
-    history: Object.freeze([]),
+    history: emptyHistory,
+    future: emptyHistory,
   });
 }
 
@@ -62,7 +86,7 @@ export function updateDraft(
     return session;
   const preview = same(session.committed, input)
     ? session.committed
-    : own(input);
+    : own(input, session.committed);
   return Object.freeze({
     ...session,
     draft: Object.freeze({ token, preview }),
@@ -96,18 +120,26 @@ export function commitDocument(
   if (session.draft) throw new Error("Draft already active");
   return same(session.committed, input)
     ? session
-    : appendHistory(session, own(input));
+    : appendHistory(session, own(input, session.committed));
+}
+
+function pushUndo(session: DocumentSession): readonly DocumentSnapshot[] {
+  return Object.freeze([
+    ...session.history.slice(1 - historyLimit),
+    session.committed,
+  ]);
 }
 
 function appendHistory(
   session: DocumentSession,
   committed: DocumentSnapshot,
 ): DocumentSession {
-  const history = Object.freeze([
-    ...session.history.slice(1 - historyLimit),
-    session.committed,
-  ]);
-  return Object.freeze({ committed, history, draft: null });
+  return Object.freeze({
+    committed,
+    history: pushUndo(session),
+    future: emptyHistory,
+    draft: null,
+  });
 }
 
 /** Undo restores committed artwork and discards any preview, even if history is empty. */
@@ -119,5 +151,19 @@ export function undo(session: DocumentSession): DocumentSession {
     committed: previous,
     draft: null,
     history: Object.freeze(session.history.slice(0, -1)),
+    future: Object.freeze([...session.future, session.committed]),
+  });
+}
+
+/** Redo restores the next committed snapshot, never an old preview. */
+export function redo(session: DocumentSession): DocumentSession {
+  const next = session.future.at(-1);
+  if (!next)
+    return session.draft ? cancelDraft(session, session.draft.token) : session;
+  return Object.freeze({
+    committed: next,
+    draft: null,
+    history: pushUndo(session),
+    future: Object.freeze(session.future.slice(0, -1)),
   });
 }

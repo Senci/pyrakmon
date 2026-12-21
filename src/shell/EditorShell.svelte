@@ -331,15 +331,19 @@
     >
       <Icon name="sliders-horizontal" />
     </button>{/if}
-  <footer class="status" role="status">
+  <footer class="status">
     <span
       class={["status-message", { problem: status.startsWith("Error:") }]}
+      role="status"
       title={status}
     >
       {status}
-    </span>{#if footer}{@render footer()}{:else}<span>
-        {showGrid ? "Grid on" : "Grid off"} · {canvasOpacity}%
-      </span>{/if}
+    </span>
+    <div class="status-tail">
+      {#if footer}{@render footer()}{:else}<span>
+          {showGrid ? "Grid on" : "Grid off"} · {canvasOpacity}%
+        </span>{/if}
+    </div>
   </footer>
   {#if guideOpen}<div
       bind:this={guide}
@@ -389,6 +393,10 @@
       <div class="guide-content">
         {#if guideTab === "quick"}
           <ol class="quick-start">
+            <li>
+              <strong>Open your own SVG.</strong> Close this guide and choose
+              <strong>Open SVG</strong> in the toolbar, or drop an SVG onto the canvas.
+            </li>
             <li>
               <strong>Try the rosette.</strong> Close this guide and click a
               shape. Use <kbd>1</kbd> to select or <kbd>2</kbd> to edit nodes.
@@ -647,8 +655,32 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  .status-tail {
+    display: contents;
+  }
+  /* The pinned footer can grow upward without changing the canvas inset. */
+  .status:has(.problem) {
+    flex-direction: column;
+    align-items: stretch;
+    height: auto;
+    min-height: 32px;
+    row-gap: 0;
+  }
+  .status:has(.problem) .status-tail {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 31px;
+    column-gap: inherit;
+  }
   .status-message.problem {
     color: #ffbbae;
+    padding-block: 8px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    max-height: 8em;
+    overflow: auto;
+    text-overflow: clip;
   }
   .embedded .sidebar,
   .embedded .reopen {
@@ -830,7 +862,7 @@
     }
     .embedded .status {
       padding-inline: 6px;
-      gap: 4px;
+      column-gap: 4px;
     }
   }
   @media (max-width: 600px) {

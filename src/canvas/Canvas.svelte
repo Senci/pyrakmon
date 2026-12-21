@@ -588,7 +588,10 @@
           (path) => key(path) !== key(existing),
         );
         startMove(e, selected, undefined, () => select(remaining));
-      } else select([...selected.filter((path) => path.length), hit]);
+      } else {
+        select([...selected.filter((path) => path.length), hit]);
+        startMove(e, selected);
+      }
       return;
     }
     if (tool === "node") {
@@ -1071,10 +1074,14 @@
       true,
       (event) => {
         const end = project(m, client(event));
-        const x = Math.min(start.x, end.x),
-          y = Math.min(start.y, end.y);
-        const w = Math.abs(start.x - end.x),
-          h = Math.abs(start.y - end.y);
+        const dx = end.x - start.x,
+          dy = end.y - start.y;
+        const side = Math.max(Math.abs(dx), Math.abs(dy));
+        const proportional = event.shiftKey || constrain;
+        const w = proportional ? side : Math.abs(dx);
+        const h = proportional ? side : Math.abs(dy);
+        const x = start.x - (dx < 0 ? w : 0);
+        const y = start.y - (dy < 0 ? h : 0);
         drawn =
           rounded(w / 2) > 0 &&
           rounded(h / 2) > 0 &&

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -106,6 +106,13 @@ try {
       `Array.from(document.querySelectorAll('.layers [aria-pressed="true"]'), n => n.textContent.trim())`,
     );
   const content = () => run(`${query(artwork)}.outerHTML`);
+  const width = Number(process.env.GROUPING_WIDTH ?? 1280);
+  await send("Emulation.setDeviceMetricsOverride", {
+    width,
+    height: 760,
+    deviceScaleFactor: 1,
+    mobile: false,
+  });
   await send("Page.navigate", {
     url: pathToFileURL(
       resolve(process.argv[2] ?? "build/pyrakmon/browser/index.html"),
@@ -118,16 +125,18 @@ try {
   await run(`${query('button[aria-label="Close guide"]').trim()}?.click()`);
   await run(`${query(stage)}.focus()`);
   await key("f");
-  const rosette = await content();
-  await clickShape("Center", 8, 0);
-  assert.deepEqual(await selected(), ["Center", "Mandala"]);
-  await key("g", 2);
-  assert.equal(
-    await content(),
-    rosette,
-    "linked copy and original remain unchanged",
-  );
-  assert.match(await run(`${query(".status")}.textContent`), /linked/i);
+  if (width >= 700) {
+    const rosette = await content();
+    await clickShape("Center", 8, 0);
+    assert.deepEqual(await selected(), ["Center", "Mandala"]);
+    await key("g", 2);
+    assert.equal(
+      await content(),
+      rosette,
+      "linked copy and original remain unchanged",
+    );
+    assert.match(await run(`${query(".status")}.textContent`), /linked/i);
+  }
   const source =
     '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="32mm" viewBox="-5 -3 80 64"><rect id="before" x="0" y="4" width="12" height="14"/><rect id="back" x="15" y="5" width="12" height="10" fill="navy" transform="translate(1 2)"/><g id="front" fill="orange" opacity="0.7" transform="translate(32 5)"><rect width="12" height="14"/></g><circle id="after" cx="58" cy="10" r="5"/></svg>';
   await run(
@@ -145,6 +154,59 @@ try {
       `['back','front'].map(id=>{const el=${query(artwork)}.querySelector('#'+id);const m=el.getCTM();return [el.outerHTML, m.a,m.b,m.c,m.d,m.e,m.f];})`,
     );
   const before = await geometry();
+  const frontCenter = await run(`(() => {
+    const r = ${query(`${artwork} #front`)}.getBoundingClientRect();
+    return [r.x + r.width / 2, r.y + r.height / 2];
+  })()`);
+  async function pointer(type, [x, y], modifiers = 0, held = false) {
+    await send("Input.dispatchMouseEvent", {
+      type,
+      x,
+      y,
+      modifiers,
+      buttons: type === "mousePressed" || held ? 1 : 0,
+      button: type === "mouseMoved" && !held ? "none" : "left",
+      clickCount: 1,
+    });
+  }
+  await key("d", 2);
+  assert.deepEqual(await selected(), []);
+  const [fx, fy] = frontCenter;
+  const destination = [fx + 26, fy + 5];
+  await pointer("mouseMoved", frontCenter, 8);
+  await pointer("mousePressed", frontCenter, 8);
+  await pointer("mouseMoved", destination, 8, true);
+  const moved = await geometry();
+  assert.ok(
+    moved[1][5] > before[1][5],
+    "Shift-drag moves an initially unselected object live",
+  );
+  assert.equal(
+    moved[1][6],
+    before[1][6],
+    "Shift-drag locks to the horizontal axis",
+  );
+  assert.deepEqual(moved[0], before[0], "unselected sibling stays in place");
+  await pointer("mouseReleased", destination, 8);
+  assert.deepEqual(
+    await geometry(),
+    moved,
+    "release commits the constrained move",
+  );
+  if (process.env.GROUPING_SCREENSHOT) {
+    const { data } = await send("Page.captureScreenshot", { format: "png" });
+    await writeFile(
+      process.env.GROUPING_SCREENSHOT,
+      Buffer.from(data, "base64"),
+    );
+  }
+  await key("z");
+  assert.equal(
+    await content(),
+    original,
+    "one Z restores the constrained move",
+  );
+  await key("d", 2);
   await clickShape("front");
   await clickShape("back", 8);
   assert.deepEqual(

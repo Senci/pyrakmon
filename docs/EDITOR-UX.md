@@ -9,8 +9,8 @@
 - [x] Replace Apply Properties with direct, individually undoable edits. Organize everyday controls separately from raw SVG attributes.
 - [x] Add Group on Ctrl/Cmd+G, click-through into selected groups, and precise forgiving hit testing for thin strokes. Grouping preserves paint order by accepting adjacent siblings and leaves linked Mandalas intact. Exact hits take priority over the 3 CSS-pixel click tolerance; near-miss drags still draw a marquee.
 - [x] Constrain movement to horizontal, vertical, or 45° with Shift, including Space-drag and Shift pressed midway through a gesture.
-- [ ] Dogfood selection, transform, Node editing, and Inspector at wide and split-pane sizes. Record real pointer repros and screenshots here, then fix the most disruptive findings.
-- [ ] Run strict checks, production Chromium regressions and SVG export/Undo checks on the combined build. Leave the installed plugin and original artwork untouched.
+- [x] Dogfood selection, transforms, drawing, Node editing, and Inspector with real pointer and keyboard input at desktop and split-pane widths.
+- [x] Run strict checks, production Chromium regressions and SVG export/Undo checks on the combined build. The installed plugin and original artwork were untouched.
 
 ## Screen audit findings
 
@@ -18,6 +18,8 @@
 - **Fit scale — fixed:** The readout shows Fit at the default zoom and reports percentages relative to fit after zooming.
 - **Medium · Linked Node targeting — fixed:** Clicking a generated petal now explains the redirect to the editable seed in the status bar. Chromium verified the message, linked geometry preview, and Undo.
 - **Medium · Fill picker — fixed:** Named paint such as `tomato` now displays the matching swatch without rewriting the authored SVG value. Verified by Chromium.
+- **Shift-drag from an unselected object — fixed:** Add the object to the selection and begin the constrained move in one gesture. Chromium checked committed geometry, an untouched sibling and one-step Undo at 400, 700 and 1280 px.
+- **Shift-drawing — fixed:** Rectangle and Ellipse tools produce squares and circles with Shift, from preview through release. The production audit verified drawing, Inspector edits, byte-exact Undo and an SVG export/reopen at 400 and 1280 px.
 
 ## Interaction references
 

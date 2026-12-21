@@ -161,8 +161,8 @@ try {
     }
     assert.fail(`Native pointer move to ${x}, ${y} was not delivered`);
   };
-  const end = async ([x, y]) => {
-    await mouse("mouseReleased", x, y, 0);
+  const end = async ([x, y], modifiers = 0) => {
+    await mouse("mouseReleased", x, y, 0, modifiers);
     await frame();
   };
   const drag = async (a, b, modifiers = 0) => {
@@ -351,15 +351,17 @@ try {
   near(await point("#a", 21, 20), a);
   assert.equal((await state()).history, 0);
   const art = "[data-pyrakmon-canvas] .paper > svg";
-  for (const [tool, attrs, expected] of [
-    ["rect", ["x", "y", "width", "height"], [95, 58, 16, 15]],
-    ["ellipse", ["cx", "cy", "rx", "ry"], [103, 65.5, 8, 7.5]],
+  for (const [tool, attrs, expected, endpoint, modifiers] of [
+    ["rect", ["x", "y", "width", "height"], [95, 58, 16, 15], [111, 73], 0],
+    ["ellipse", ["cx", "cy", "rx", "ry"], [103, 65.5, 8, 7.5], [111, 73], 0],
+    ["rect", ["x", "y", "width", "height"], [79, 58, 16, 16], [79, 73], 8],
+    ["ellipse", ["cx", "cy", "rx", "ry"], [103, 50, 8, 8], [111, 43], 8],
   ]) {
     await run(`canvasTest.tool('${tool}')`);
     const from = await point(art, 95, 58),
-      to = await point(art, 111, 73);
+      to = await point(art, ...endpoint);
     await start(from);
-    await move(to);
+    await move(to, 1, modifiers);
     near(
       await run(
         `${JSON.stringify(attrs)}.map(attr=>+document.querySelector(${JSON.stringify(art + " > " + tool + ":last-child")}).getAttribute(attr))`,
@@ -367,7 +369,13 @@ try {
       expected,
     );
     assert.equal((await state()).exported, base.exported);
-    await end(to);
+    await end(to, modifiers);
+    near(
+      await run(
+        `${JSON.stringify(attrs)}.map(attr=>+document.querySelector(${JSON.stringify(art + " > " + tool + ":last-child")}).getAttribute(attr))`,
+      ),
+      expected,
+    );
     assert.equal((await state()).history, 1);
     assert.match(
       (await state()).exported,
@@ -828,7 +836,12 @@ try {
     `linked control captures the pointer for an owned draft: ${await run(`document.elementFromPoint(${linkedCtrl[0]},${linkedCtrl[1]})?.outerHTML.slice(0,200)`)}`,
   );
   await move(linkedEnd);
-  const during = await paths();
+  // Capture-phase input delivery can precede the reactive replica render.
+  let during = await paths();
+  for (let i = 0; i < 20 && during.every((d, j) => d === copies[j]); i++) {
+    await delay(15);
+    during = await paths();
+  }
   assert.notDeepEqual(during, copies);
   assert.ok(during.every((d) => d === during[0]));
   assert.doesNotMatch((await state()).exported, /data-vs/);

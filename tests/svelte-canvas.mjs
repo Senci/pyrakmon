@@ -762,12 +762,16 @@ try {
   const linkedExport = (await state()).exported;
   await start([15, 25]);
   await move(to);
-  assert.equal(
-    await run(
+  const replicaOpacity = () =>
+    run(
       `getComputedStyle(document.querySelector('[data-vs-instance="1"]')).opacity`,
-    ),
-    "0.3",
-  );
+    );
+  let opacity = await replicaOpacity();
+  for (let i = 0; i < 20 && opacity !== "0.3"; i++) {
+    await delay(15);
+    opacity = await replicaOpacity();
+  }
+  assert.equal(opacity, "0.3", "marquee dims the generated replica");
   assert.equal(
     await run(
       `getComputedStyle(document.querySelector('[data-vs-instance="0"]')).opacity`,

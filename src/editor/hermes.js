@@ -21,6 +21,7 @@ function Host() {
   }, []);
   return createElement("main", {
     ref,
+    "data-hermes-keyboard-surface": "",
     style: { height: "100%", minHeight: 0, overflow: "hidden" },
   });
 }

@@ -36,9 +36,15 @@
         ? `Select 2–${maxBooleanOperands} closed shapes.`
         : ""),
   );
+  const hintId = $props.id();
 </script>
 
-<div class="operations" role="group" aria-label="Boolean fill operations">
+<div
+  class="operations"
+  role="group"
+  aria-label="Boolean fill operations"
+  aria-describedby={hint ? hintId : undefined}
+>
   {#each booleanOperations as operation (operation)}
     <button
       type="button"
@@ -51,7 +57,7 @@
     </button>
   {/each}
 </div>
-{#if hint}<small>{hint}</small>{/if}
+{#if hint}<small id={hintId}>{hint}</small>{/if}
 <p class="message" role="status">{message}</p>
 
 <style>

@@ -38,12 +38,19 @@ function bounded(n: number) {
   return n;
 }
 
-function transformPath(path: Path, matrix: Affine): Path {
-  const [a, b, c, d, e, f] = matrix;
+/** Fail closed before using an SVG transform to map geometry. */
+export function validateBooleanTransform(matrix: Affine) {
+  const [a, b, c, d] = matrix;
   const det = a * d - b * c;
   const norm = Math.hypot(a, b, c, d);
   if (!matrix.every(Number.isFinite) || !(Math.abs(det) > norm * norm * 1e-10))
     throw Error("Singular or unstable shape transform.");
+  return det;
+}
+
+function transformPath(path: Path, matrix: Affine): Path {
+  const [a, b, c, d, e, f] = matrix;
+  const det = validateBooleanTransform(matrix);
   const point = ([x, y]: Point): Point => [
     bounded(a * x + c * y + e),
     bounded(b * x + d * y + f),
@@ -154,6 +161,20 @@ function readOperand({
   };
 }
 
+/** Parse and bound input geometry without running the clipping engine. */
+export function prepareBooleanOperands(operands: readonly FillOperand[]) {
+  if (operands.length < 2 || operands.length > maxBooleanOperands)
+    throw Error(`Choose 2–${maxBooleanOperands} closed shapes.`);
+  const inputs = operands.map(readOperand);
+  if (
+    inputs.reduce((count, input) => count + input.path.length, 0) > maxSegments
+  )
+    throw Error(
+      `Boolean geometry supports up to ${maxSegments} segments per selection.`,
+    );
+  return inputs;
+}
+
 function endPoint(s: Segment): Point {
   switch (s[0]) {
     case "L":
@@ -206,6 +227,13 @@ function writePath(path: Path): string {
   return parts.join(" ");
 }
 
+/** Re-express a computed piece in its destination SVG coordinate system. */
+export function rebaseBooleanPath(d: string, transform: Affine): string {
+  return writePath(
+    transformPath([...pathFromCommands(commandsFromPathData(d))], transform),
+  );
+}
+
 const operations = {
   add: Op.Union,
   subtract: Op.Difference,
@@ -225,18 +253,30 @@ export function booleanFill(
   operands: readonly FillOperand[],
 ): FillResult {
   try {
+    return solveBooleanOperands(operation, prepareBooleanOperands(operands));
+  } catch (error) {
+    return fillError(error);
+  }
+}
+
+function fillError(error: unknown): FillResult {
+  return {
+    status: "rejected",
+    reason:
+      error instanceof Error
+        ? error.message
+        : "Unable to compute Boolean geometry.",
+  };
+}
+
+/** Solve only after the inputs have passed prepareBooleanOperands. */
+export function solveBooleanOperands(
+  operation: BooleanOperation,
+  inputs: ReturnType<typeof prepareBooleanOperands>,
+): FillResult {
+  try {
     if (!booleanOperations.includes(operation))
       throw Error("Unknown Boolean operation.");
-    if (operands.length < 2 || operands.length > maxBooleanOperands)
-      throw Error(`Choose 2–${maxBooleanOperands} closed shapes.`);
-    const inputs = operands.map(readOperand);
-    if (
-      inputs.reduce((count, input) => count + input.path.length, 0) >
-      maxSegments
-    )
-      throw Error(
-        `Boolean geometry supports up to ${maxSegments} segments per selection.`,
-      );
     for (const input of inputs) {
       const [region] = new PathBoolean([input]).get(Op.Union);
       if (!region.length)
@@ -292,12 +332,6 @@ export function booleanFill(
     }
     return { status: "applied", pieces };
   } catch (error) {
-    return {
-      status: "rejected",
-      reason:
-        error instanceof Error
-          ? error.message
-          : "Unable to compute Boolean geometry.",
-    };
+    return fillError(error);
   }
 }

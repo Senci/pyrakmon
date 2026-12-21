@@ -820,9 +820,9 @@ try {
   await clickShape("open", 0.5, 8);
   assert.equal(await count(selectedLayers), 2);
   const rejected = await geometry();
-  await click("Divide");
+  assert.equal(await count(`${booleanGroup} button:disabled`), 5);
   assert.match(
-    await get(".status", "textContent"),
+    await get('[aria-label="Boolean geometry"]', "textContent"),
     /requires explicitly closed subpaths/i,
   );
   assert.deepEqual(await geometry(), rejected);
@@ -841,6 +841,86 @@ try {
     assert.equal(await get(artwork, `getAttribute('${attr}')`), value);
   assert.equal(await get(output, "getAttribute('fill')"), "#314159");
   assert.equal(await get(output, "getAttribute('opacity')"), "0.63");
+  const groupedSource =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="3cm" viewBox="12 -4 40 30"><g id="shapes" transform="translate(20 2)" fill="#234567"><g transform="scale(2 1)"><rect id="base" x="1" y="2" width="5" height="8"/></g><g transform="translate(8 0)"><rect id="cutter" x="0" y="4" width="9" height="8" fill="#abcdef"/></g></g><circle id="unrelated" cx="45" cy="9" r="3"/></svg>';
+  await drop("grouped.svg", groupedSource);
+  await waitFor(
+    async () => await get(`${artwork} #base`, "isConnected"),
+    "grouped fixture",
+  );
+  const downloadGroup = async (label) => {
+    const folder = join(dir, label);
+    await mkdir(folder);
+    await send("Page.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: folder,
+    });
+    await pointerClick(button("Export SVG copy"));
+    await pressText("Export SVG copy anyway");
+    return waitFor(
+      () =>
+        readFile(join(folder, "grouped-edited.svg"), "utf8").catch(() => null),
+      `${label} SVG download`,
+    );
+  };
+  const groupBefore = await downloadGroup("group-before");
+  await focusStage();
+  await key("f", "KeyF");
+  await clickShape("base", 0.25, 0);
+  assert.equal(
+    await currentLayer(),
+    "shapes",
+    "pointer selects just the group",
+  );
+  assert.equal(await count(selectedLayers), 1);
+  assert.equal(await count(`${booleanGroup} button:enabled`), 5);
+  await pointerClick(`${booleanGroup} ${button("Add")}`, true);
+  const groupOutput = `${artwork} #shapes > g:first-child > path`;
+  const assertGroupGeometry = async () => {
+    assert.equal(await count(`${artwork} #shapes rect`), 0);
+    assert.equal(await count(groupOutput), 1);
+    assert.equal(await get(groupOutput, "getAttribute('fill')"), "#234567");
+    assert.equal(
+      await get(`${artwork} #unrelated`, "previousElementSibling.id"),
+      "shapes",
+    );
+    assert.deepEqual(
+      await run(`(() => {
+        const path = ${query(groupOutput)}, svg = ${query(artwork)};
+        const toLocal = path.getScreenCTM().inverse().multiply(svg.getScreenCTM());
+        return [[24, 6], [36, 10], [35, 5]].map(([x,y]) =>
+          path.isPointInFill(new DOMPoint(x,y).matrixTransform(toLocal)));
+      })()`),
+      [true, true, false],
+      "union covers both transformed operands in root coordinates",
+    );
+  };
+  await assertGroupGeometry();
+  const groupAfter = await downloadGroup("group-after");
+  assert.notEqual(groupAfter, groupBefore);
+  assert.doesNotMatch(groupAfter, /data-vs-|data-pyrakmon-|#abcdef/);
+  await pointerClick(button("Undo"));
+  assert.equal(await currentLayer(), "shapes");
+  assert.equal(await count(selectedLayers), 1);
+  assert.equal(await get(button("Undo"), "disabled"), true);
+  assert.equal(
+    await downloadGroup("group-undo"),
+    groupBefore,
+    "one Undo restores identical export bytes",
+  );
+  await drop("grouped-edited.svg", groupAfter);
+  await waitFor(
+    async () => await get(groupOutput, "isConnected"),
+    "reopen group export",
+  );
+  await assertGroupGeometry();
+  for (const [attr, value] of [
+    ["width", "40mm"],
+    ["height", "3cm"],
+    ["viewBox", "12 -4 40 30"],
+  ])
+    assert.equal(await get(artwork, `getAttribute('${attr}')`), value);
+
   for (const width of [1200, 768, 540, 360, 280]) {
     await run(`document.querySelector('.editor').style.width='${width}px'`);
     await run(
@@ -936,7 +1016,7 @@ try {
     run(
       "new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))))",
     );
-  const pointerClick = async (selector, scroll = false) => {
+  async function pointerClick(selector, scroll = false) {
     const [px, py, hit] = await run(`(() => {
       const target = ${query(selector)};
       if (${scroll}) target.scrollIntoView({block:'nearest'});
@@ -947,8 +1027,10 @@ try {
     assert.ok(hit, `${selector} is reachable by pointer at ${px},${py}`);
     await drag("mousePressed", px, py);
     await drag("mouseReleased", px, py);
-  };
-  const button = (label) => `button[aria-label="${label}"]`;
+  }
+  function button(label) {
+    return `button[aria-label="${label}"]`;
+  }
   const layoutFailures = [];
   const checkLayout = (pass, message) => {
     if (!pass) layoutFailures.push(message);

@@ -21,6 +21,7 @@
     mandalaDefaults,
     rosetteSeed,
     SAMPLE,
+    nodeAt,
     readSnapshot,
     snapshotSVG,
   } from "../document/svg";
@@ -32,7 +33,10 @@
   } from "../file-workflows/workflows";
   import BooleanControls from "../geometry/BooleanControls.svelte";
   import type { BooleanOperation } from "../geometry/operations";
-  import { applyBooleanSelection } from "../geometry/svg-command";
+  import {
+    applyBooleanSelection,
+    inspectBooleanSelection,
+  } from "../geometry/svg-command";
   import Inspector, {
     type InspectorPanel,
   } from "../inspector/Inspector.svelte";
@@ -160,9 +164,10 @@
     status = message;
     statusError = error;
   }
-  const root = $derived(readSnapshot(session.committed));
+  const committed = $derived(session.committed);
+  const root = $derived(readSnapshot(committed));
   const paths = $derived(
-    selection ? (selectionPaths(session.committed, selection) ?? []) : [],
+    selection ? (selectionPaths(committed, selection) ?? []) : [],
   );
   const selectionUndo = new WeakMap<
     DocumentSnapshot,
@@ -179,6 +184,13 @@
       ? booleanFeedback.message
       : "",
   );
+  const showBoolean = $derived(
+    rightOpen &&
+      (paths.length > 1 ||
+        (paths.length === 1 && nodeAt(root, paths[0])?.localName === "g") ||
+        !!booleanMessage),
+  );
+  const booleanEligibility = $derived(inspectBooleanSelection(root, paths));
   const layers = $derived.by(() => {
     const typeIcons = {
       svg: "file",
@@ -639,19 +651,18 @@
       </section>
     {/snippet}
     {#snippet right()}
-      {#if rightOpen && (paths.length > 1 || booleanMessage)}
+      {#if showBoolean}
         <section class="boolean-panel" aria-label="Boolean geometry">
           <h3>Boolean fill</h3>
           <small>
-            Select closed shapes with a solid fill or outline under the same SVG
-            parent. Strokes are not preserved; linked patterns and open paths
-            are unsupported.
+            Combine closed shapes, including shapes inside groups. Outlines use
+            the enclosed area, not the stroke width.
           </small>
           <BooleanControls
-            selectionCount={paths.length}
+            selectionCount={booleanEligibility.count}
             disabledReason={session.draft
               ? "Finish or cancel the current edit first."
-              : ""}
+              : booleanEligibility.reason}
             message={booleanMessage}
             onoperation={runBoolean}
           />

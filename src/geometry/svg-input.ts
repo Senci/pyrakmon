@@ -25,7 +25,7 @@ function numbers(text: string, label: string, implicit = false): number[] {
 }
 
 const identity: Affine = [1, 0, 0, 1, 0, 0];
-function compose(
+export function composeAffine(
   [a, b, c, d, e, f]: Affine,
   [x, y, z, w, tx, ty]: Affine,
 ): Affine {
@@ -79,7 +79,7 @@ export function svgAffine(raw: string): Affine {
       const skew = Math.tan(((a % 180) * Math.PI) / 180);
       next = op === "skewX" ? [1, 0, skew, 1, 0, 0] : [1, skew, 0, 1, 0, 0];
     } else throw Error("Unsupported or malformed SVG transform.");
-    result = compose(result, next);
+    result = composeAffine(result, next);
     rest = rest.slice(match[0].length).trimStart();
     if (rest.startsWith(",")) {
       rest = rest.slice(1).trimStart();
@@ -149,7 +149,7 @@ export function shapePath(node: Element): string {
     }
     default:
       throw Error(
-        `Unsupported Boolean operand: <${node.localName}>. Choose closed shapes, not groups, lines or open curves.`,
+        `Unsupported Boolean operand: <${node.localName}>. Choose closed shapes, not lines or open curves.`,
       );
   }
 }

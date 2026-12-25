@@ -349,7 +349,10 @@ suite: try {
   });
   async function waitFor(get, label) {
     for (let i = 0; i < 80; i++) {
-      const value = await get();
+      const value = await Promise.resolve(get()).catch((error) => {
+        // A reload answers while the old document is still being torn down.
+        if (!/navigated or closed/.test(error.message)) throw error;
+      });
       if (value) return value;
       await delay(30);
     }

@@ -70,6 +70,12 @@ try {
     pending.get(reply.id)?.(reply);
     pending.delete(reply.id);
   });
+  // Without this, a browser crash leaves Node with only an unsettled await (exit 13).
+  socket.addEventListener("close", () => {
+    for (const ok of pending.values())
+      ok({ error: { message: "Chromium closed the debug connection" } });
+    pending.clear();
+  });
   async function send(method, params = {}) {
     const reply = await new Promise((ok) => {
       pending.set(++id, ok);

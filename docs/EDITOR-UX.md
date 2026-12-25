@@ -30,6 +30,15 @@
 - Each successful command takes one Undo step. Undo restores the original artwork and selection.
 - Use **Redo** or Shift+Z in the focused editor to replay an edit, with object selection restored where available. In the browser, Ctrl/Cmd+Shift+Z also works. A new committed edit branches the history; previews and canceled edits do not.
 
+## Everyday editing
+
+- **Arrow keys** nudge objects by one SVG user unit, or ten with Shift. A run of nudges on one selection is a single Undo step.
+- **Ctrl/Cmd+A** selects all top-level objects, or every node in Node mode.
+- **Ctrl/Cmd+C, X and V** use plain SVG text. Paste keeps position and physical size, also between documents with different scales. Copies of linked Mandalas become ordinary shapes; Cut refuses linked artwork.
+- **Ctrl/Cmd+S** downloads the editable project. **Ctrl/Cmd+Y** also redoes.
+- Fill, stroke, stroke width and swatches apply to the whole selection in one Undo step. Differing paint shows **Mixed**.
+- The last committed artwork reopens after a reload or Hermes route change; Undo history does not. Turn this off under **Settings → Reopen last artwork on start**. If storage fails, the status line says so and the browser asks before closing.
+
 ## Interaction references
 
 - Affinity Designer's [Transform panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/transformPanel.html) and [Stroke panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/strokePanel.html) put precise geometry and appearance controls next to the selection, separately from raw path attributes. Pyrakmon applies individual text edits on Enter or focus loss, cancels unfinished entries on Escape, and keeps one Undo step per edit.

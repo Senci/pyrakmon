@@ -1825,9 +1825,95 @@ suite: try {
   }
   await send("Page.setInterceptFileChooserDialog", { enabled: false });
   await checkRinglessSamples();
+  await checkCoasters();
   console.log(
     "PASS: production editor: linked node editing, Repeat and transforms, workspace theme and SVG isolation, contextual Fill/Boolean/undo, physical-size SVG export/reopen, and compact layout",
   );
+
+  async function checkCoasters() {
+    await send("Page.navigate", { url: `${url}?template#coasters` });
+    const gallery = 'dialog[aria-label="Mandala coasters"]';
+    await waitFor(() => get(gallery, "open"), "coaster gallery opens by link");
+    assert.equal(await count(`${gallery} .design`), 16);
+    await pressText("Acanthus");
+    assert.equal(
+      await count(`${gallery} svg[aria-label="Acanthus detail"]`),
+      1,
+    );
+    const priorArtwork = await artworkText();
+    await click("3D pieces");
+    const preview = `${gallery} svg[aria-label="Plywood preview"]`;
+    const plywoodGeometry = () => get(preview, "innerHTML");
+    const atSix = await plywoodGeometry();
+    const thicknessInput = 'input[aria-label="Plywood thickness"]';
+    assert.equal(await get(thicknessInput, "value"), "6");
+    await get(thicknessInput, "focus()");
+    await key("ArrowUp", "ArrowUp");
+    assert.equal(await get(thicknessInput, "value"), "7");
+    assert.notEqual(await plywoodGeometry(), atSix);
+    await click("3D sheet");
+    const defaultSheet = await plywoodGeometry();
+    assert.notEqual(defaultSheet, atSix);
+    await run(
+      `${query('input[aria-label="Sheet width"]')}.value = '230'; ${query('input[aria-label="Sheet width"]')}.dispatchEvent(new Event('input',{bubbles:true}))`,
+    );
+    assert.notEqual(await plywoodGeometry(), defaultSheet);
+    assert.equal(
+      await artworkText(),
+      priorArtwork,
+      "preview does not edit SVG",
+    );
+    await click("Open coaster set in editor");
+    assert.equal(await get(gallery, "open"), false);
+    assert.equal(await get(artwork, 'getAttribute("width")'), "230mm");
+    assert.equal(await get(artwork, 'getAttribute("height")'), "890mm");
+    assert.equal(await count(`${artwork} > g`), 16);
+    assert.equal(await count(`${artwork} > g#flower-lattice`), 1);
+    const cutPaths = () =>
+      run(
+        `Array.from(${query(artwork)}.querySelectorAll('path'), path => path.getAttribute('d'))`,
+      );
+    const templatePaths = await cutPaths();
+    assert.ok(
+      templatePaths.length > 6 && templatePaths.every((d) => d.endsWith("Z")),
+    );
+    assert.equal(new Set(templatePaths).size, templatePaths.length);
+    const coasterFile = join(downloads, "mandala-coasters-edited.svg");
+    await send("Page.setDownloadBehavior", {
+      behavior: "allow",
+      downloadPath: downloads,
+    });
+    await click("Export SVG copy");
+    if (await opened("Laser preflight"))
+      await pressText("Export SVG copy anyway");
+    const coasterDownload = await waitFor(async () => {
+      try {
+        const svg = await readFile(coasterFile, "utf8");
+        return svg.includes("</svg>") ? svg : null;
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+    }, "coaster SVG download");
+    assert.match(coasterDownload, /width="230mm"/);
+    assert.match(coasterDownload, /height="890mm"/);
+    assert.doesNotMatch(coasterDownload, /<image|data-pyrakmon|data-vs-/);
+    await click("Undo");
+    assert.equal(
+      await artworkText(),
+      priorArtwork,
+      "Undo restores pre-template artwork",
+    );
+    await drop("reopened-coasters.svg", coasterDownload);
+    await waitFor(
+      () => get(".filename", `textContent.includes('reopened-coasters.svg')`),
+      "reopen coaster download",
+    );
+    assert.deepEqual(await cutPaths(), templatePaths);
+    assert.equal(await get(artwork, 'getAttribute("viewBox")'), "0 0 230 890");
+    assert.deepEqual(await run("window.errors"), []);
+    if (process.env.PYRAKMON_COASTER_SVG)
+      await writeFile(process.env.PYRAKMON_COASTER_SVG, coasterDownload);
+  }
 
   async function checkRinglessSamples() {
     const ringless = [

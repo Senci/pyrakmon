@@ -34,6 +34,7 @@
     mandalaOmissions,
     mandalaOmitAttr,
     nodeAt,
+    parseSVG,
     patternPath,
     readSnapshot,
     snapshotSVG,
@@ -59,6 +60,7 @@
   import EditorShell from "../shell/EditorShell.svelte";
   import type { ArtworkPaintPick } from "../swatches/paint";
   import Icon from "../ui/Icon.svelte";
+  import CoasterGallery from "./CoasterGallery.svelte";
   import {
     arrows,
     guideGroups,
@@ -72,8 +74,12 @@
   let {
     saveCopy = downloadSvgCopy,
     hostReservedUndo = false,
-  }: { saveCopy?: (copy: SvgCopy) => void; hostReservedUndo?: boolean } =
-    $props();
+    showCoasterGallery = false,
+  }: {
+    saveCopy?: (copy: SvgCopy) => void;
+    hostReservedUndo?: boolean;
+    showCoasterGallery?: boolean;
+  } = $props();
   type Tool = (typeof tools)[number][0];
   const initial = sample("rosette");
   const startingSession = createSession(initial.snapshot);
@@ -133,6 +139,7 @@
   let samplesTrigger: HTMLButtonElement;
   let samplesMenu: HTMLSpanElement;
   type LinkedShapeTarget = GeneratedShape & { snapshot: DocumentSnapshot };
+  let coasterGallery: ReturnType<typeof CoasterGallery>;
   let contextMenu = $state.raw<{
     x: number;
     y: number;
@@ -555,6 +562,15 @@
       focusCanvas();
     });
     report(pending.change === "project" ? "Editable project" : "SVG document");
+  }
+  async function loadCoasterTemplate(name: string, svg: string) {
+    cancelEdit();
+    session = commitDocument(session, snapshotSVG(name, parseSVG(svg)));
+    selection = null;
+    report("Loaded coaster template · Undo restores the previous document");
+    await tick();
+    canvas?.fit();
+    focusCanvas();
   }
   function runBoolean(operation: BooleanOperation) {
     const operands = selection;
@@ -1236,6 +1252,15 @@
               {#each samples as { id, label } (id)}
                 <button onclick={() => loadSample(id)}>{label}</button>
               {/each}
+              <button
+                onclick={() => {
+                  samplesTrigger.focus();
+                  samplesOpen = false;
+                  coasterGallery.show();
+                }}
+              >
+                Mandala coasters
+              </button>
             </span>{/if}
         </span>
         <button
@@ -1586,6 +1611,11 @@
     preflightBeforeExport={prefs.preflight}
     onStatus={report}
     onExport={saveCopy}
+  />
+  <CoasterGallery
+    bind:this={coasterGallery}
+    initiallyOpen={showCoasterGallery}
+    onOpen={loadCoasterTemplate}
   />
   {#if contextMenu}
     <div

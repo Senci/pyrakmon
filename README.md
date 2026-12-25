@@ -2,7 +2,15 @@
 
 ![Pyrakmon banner: a forge smith, a vector rosette, and an engraved disk](docs/assets/pyrakmon-banner.png)
 
-An SVG-first drawing and laser-preparation workspace. The same Svelte editor builds as a standalone browser file and a Hermes Desktop plugin. The existing Vector Studio plugin remains the rollback path.
+An SVG-first drawing and laser-preparation workspace. The same Svelte editor builds as a standalone browser file and a Hermes Desktop plugin.
+
+## Use it in Hermes Desktop
+
+```sh
+hermes plugins install "https://github.com/Senci/pyrakmon.git#hermes-plugin" --enable
+```
+
+Then switch it on under **Hermes Market → Plugins → Installed**. It needs Hermes 1.1.1 or later. See the [plugin README](hermes-plugin/README.md) for screenshots, shortcuts, data access and upgrading from 1.0.0, whose plugin id was `pyrakmon-svelte`.
 
 ## Run Pyrakmon locally
 
@@ -13,7 +21,7 @@ bun run build
 
 Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without a server. Start with a sample or open/drop an SVG. The Samples menu includes Flowing Ribbon, Curled Interlace and Asymmetric Wave: 120 × 120 mm linked mandalas made from open strokes, with no border rings. Open Mandala → Edit seed to change every copy. SVG export preserves the artwork and size, but reopens as ordinary SVG without the editor’s links. Export never overwrites the source.
 
-`build/pyrakmon/hermes/plugin.js` is the single-module Hermes candidate (`pyrakmon-svelte`). Building and testing it does **not** install it. Do not copy it over `vector-studio/plugin.js`. In Hermes, use **Z** or the **Undo** button for artwork undo: Hermes may reserve Ctrl/Cmd+Z for its own actions.
+`hermes-plugin/` is the installable Hermes package (`pyrakmon`). Its `desktop/plugin.js` is built from `src/`: after a source change, run `bash scripts/rebuild-hermes-plugin.sh` and commit the result. CI fails when it is stale.
 
 ## Verify
 
@@ -22,10 +30,10 @@ Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without
 GitHub CI runs these checks only in the public repository, on a standard GitHub-hosted Linux runner. It does not publish artifacts or deploy anything.
 
 ```sh
-bash scripts/with-private-display.sh node spikes/svelte-host/check-hermes.mjs /path/to/hermes-agent/apps/desktop --editor
+bash scripts/with-private-display.sh node spikes/svelte-host/check-package.mjs /path/to/hermes-agent/apps/desktop [screenshot-dir]
 ```
 
-The native smoke test uses an isolated home and a private Xvfb display. Set `XVFB` if it isn't on `PATH`. It requires an already built Hermes Desktop checkout with Electron and Playwright installed.
+This acceptance run loads `hermes-plugin/` into an unmodified Hermes Desktop and prints a pass/fail table. It uses an isolated home and a private Xvfb display. Set `XVFB` if it isn't on `PATH`. It requires an already built Hermes Desktop checkout with Electron and Playwright installed.
 
 ## Run the baseline
 

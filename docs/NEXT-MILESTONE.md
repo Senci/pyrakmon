@@ -6,7 +6,7 @@ The short handover between sessions. Detailed qualification records up to linked
 
 - **Released:** `v1.0.0` from `2f9970b`, which is also `main`.
 - **Qualified, not merged:** `20d554f` on `ci/faster-everyday-editing`: Pen, Redo, object commands, precision layout, Swatches, projects and Expand Stroke. Quality run `50898428296` passed.
-- **Current work:** local branch `feat/creative-workspace`, built on `20d554f`. Not pushed, released or installed.
+- **Current work:** local branch `feat/hermes-plugin-package`, built on `feat/creative-workspace` and `20d554f`. Packages 1.1.0 for the Hermes catalog.
 
 ## Done on the current branch
 
@@ -16,11 +16,11 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Nudge, Select all, Copy/Cut/Paste, Ctrl/Cmd+S and Ctrl/Cmd+Y.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 
-`bun run check:quality` passed locally on this work, including Trivy. The Hermes route test uses a stubbed host, not Hermes Desktop.
+`bun run check:quality` passed locally on this work, including Trivy. `tests/svelte-recovery.mjs` uses a stubbed host; `spikes/svelte-host/check-package.mjs` runs the committed `hermes-plugin/` on stock Hermes Desktop and passed on 1.1.1 (Linux). The plugin id changed from `pyrakmon-svelte` to `pyrakmon`.
 
 ## Next
 
-1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`), then native Hermes acceptance of clipboard, recovery and keyboard focus. Pushing needs the owner's approval.
+1. **Qualify this branch:** hosted CI on the exact commit. Native clipboard, macOS and Windows are still untested.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
 3. **Numeric position and size** for any selection, in document units.
 4. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.

@@ -2244,6 +2244,7 @@
     white-space: nowrap;
   }
   dialog {
+    margin: auto;
     color: var(--vs-text);
     background: var(--vs-panel);
     border: 1px solid #ffffff40;

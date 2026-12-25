@@ -230,6 +230,7 @@
 
 <style>
   dialog {
+    margin: auto;
     box-sizing: border-box;
     width: min(840px, calc(100vw - 24px), calc(100cqw - 24px));
     max-height: 92vh;

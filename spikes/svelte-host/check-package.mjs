@@ -195,7 +195,7 @@ auxiliary:
     "Hermes opened no workspace",
     30000,
   );
-  page.setDefaultTimeout(10000);
+  page.setDefaultTimeout(45000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await (
@@ -217,12 +217,8 @@ auxiliary:
     .first();
   const button = (name) =>
     page.getByRole("button", { name, exact: true }).first();
-  const nav = page.locator('[data-tour^="sidebar-nav-"]', {
-    hasText: /^Pyrakmon$/,
-  });
-  const chats = page.locator('[data-tour^="sidebar-nav-"]', {
-    hasText: /^Chats$/,
-  });
+  const nav = page.locator("button.portal-nav-row", { hasText: "Pyrakmon" });
+  const chats = page.locator("button.portal-nav-row", { hasText: /^Chats/ });
   const active = (tool) =>
     page
       .locator(`[data-pyrakmon-canvas][data-tool="${tool}"]`)
@@ -264,7 +260,8 @@ auxiliary:
     await page.getByText(name, { exact: true }).first().waitFor();
   }
 
-  await composer.waitFor({ timeout: 240000 });
+  // The composer mounts behind the connecting screen; a real click proves it is gone.
+  await composer.click({ timeout: 300000 });
   await delay(6000); // first-start notices
   await dismiss();
   await button("Hermes Market").click();
@@ -279,6 +276,29 @@ auxiliary:
     await stage.waitFor();
     assert.match(page.url(), /#\/pyrakmon$/);
     await dismiss();
+  });
+  await check("Bundled samples and centred Laser Prep dialog", async () => {
+    const sample = async (name) => {
+      await button("Samples").click();
+      await page.getByRole("button", { name, exact: true }).click();
+      await stage.focus();
+      await page.keyboard.press("f");
+    };
+    await sample("Curled Interlace");
+    await shot("editor");
+    await page.keyboard.press("t");
+    await button("Edit seed").click();
+    await shot("mandala-seed");
+    await button("Laser Prep").click();
+    await button("Example").click();
+    const box = await page.locator("dialog[open]").first().boundingBox();
+    const width = await page.evaluate(() => innerWidth);
+    await shot("laser-prep");
+    await page.keyboard.press("Escape");
+    assert.ok(
+      Math.abs(box.x * 2 + box.width - width) < 4,
+      `dialog at x=${box.x}`,
+    );
   });
   await openFile(
     "plate.svg",
@@ -367,7 +387,7 @@ auxiliary:
     await openFile("reopened.svg", text);
     assert.equal(await size(), before);
     assert.equal(await art.locator("path,rect").count(), shapes);
-    return before;
+    return before.replaceAll("|", ", ");
   });
   await check("Window reload keeps the artwork", async () => {
     await stage.focus();
@@ -377,7 +397,11 @@ auxiliary:
     const before = await markup();
     assert.match(before, /<ellipse/);
     await page.reload();
-    await stage.waitFor({ timeout: 60000 });
+    // Hermes itself settles on the chat after a reload.
+    await composer.click({ timeout: 90000 });
+    await delay(3000);
+    await nav.click();
+    await stage.waitFor();
     await dismiss();
     assert.equal(await markup(), before);
     assert.equal(await size(), "80mm|6cm|0 0 80 60");
@@ -393,13 +417,19 @@ auxiliary:
     await page.getByText("Mock reply.").first().waitFor({ timeout: 60000 });
   });
 
-  await check("Opens beside the chat (Open in split)", async () => {
-    await nav.click({ button: "right" });
-    await page.getByRole("menuitem", { name: "Open in split" }).click();
-    await stage.waitFor();
-    await page.keyboard.press("Escape");
+  await check("Opens beside the chat (restored split)", async () => {
+    // The default 1.1.1 rail has no split menu; restore the state its classic
+    // sidebar saves for "Open in split".
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "hermes.desktop.routeTiles.v1",
+        JSON.stringify([{ path: "/pyrakmon", dir: "right" }]),
+      ),
+    );
+    await page.reload();
+    await stage.waitFor({ timeout: 90000 });
+    await composer.click({ timeout: 90000 });
     await dismiss();
-    await composer.waitFor();
     assert.equal(await markup(), kept);
   });
   await check("Split: typing in chat stays in chat", async () => {
@@ -482,35 +512,13 @@ auxiliary:
     await shot("guide");
     await dismiss();
   });
-  if (shots) {
-    const sample = async (name) => {
-      await button("Samples").click();
-      await page.getByRole("button", { name, exact: true }).click();
-      await delay(400);
-      const discard = page.getByRole("button", { name: "Discard and open" });
-      if (await discard.isVisible()) await discard.click();
-      await delay(400);
-      await page.keyboard.press("f");
-    };
-    await sample("Flowing Ribbon");
-    await stage.first().focus();
-    await page.keyboard.press("f");
-    await shot("editor");
-    await page.keyboard.press("t");
-    await delay(300);
-    await button("Edit seed").click();
-    await shot("mandala-seed");
-    await button("Laser Prep").click();
-    await delay(500);
-    await shot("laser-prep");
-  }
   await check("No uncaught page errors", () => assert.deepEqual(errors, []));
 } finally {
   console.log("| Result | Check | Note |\n| --- | --- | --- |");
   for (const row of results) console.log(`| ${row.join(" | ")} |`);
   if (page && shots)
     await page
-      .screenshot({ path: join(shots, "last.png"), timeout: 5000 })
+      .screenshot({ path: join(shots, "last.png"), timeout: 20000 })
       .catch(() => {});
   await browser?.close().catch(() => {});
   if (app?.pid && app.exitCode === null && app.signalCode === null) {

@@ -15,7 +15,7 @@ export function svgCore() {
       if (!source) this.error("Missing shared SVG core in prototype.");
       return (
         source[1] +
-        "\nexport { SAMPLE, rosetteSeed, mandalaDefaults, parseSVG, parseAllowedSVG, svgTextLimit, svgViewBox, parseCurve, curveText, dragCurve, makeMandala, mandalaTransform, exportSVG, splitCurve, segmentPoints, changeNode, toggleSubpath, removeCurveNode, serializeSVG, nodeAt, editSVG, patternPath, refreshMandala, validateMandala, repeatSVG, unitsPx, documentPresets, svgLength, artBox, resizeDocument, blankDocument, inspectLaser, parseGcode };"
+        "\nexport { SAMPLE, rosetteSeed, mandalaDefaults, parseSVG, parseAllowedSVG, svgTextLimit, svgViewBox, parseCurve, curveText, dragCurve, makeMandala, mandalaTransform, mandalaOmitAttr, mandalaOmissions, applyMandalaOmissions, exportSVG, splitCurve, segmentPoints, changeNode, toggleSubpath, removeCurveNode, serializeSVG, nodeAt, editSVG, patternPath, refreshMandala, validateMandala, repeatSVG, unitsPx, documentPresets, svgLength, artBox, resizeDocument, blankDocument, inspectLaser, parseGcode };"
       );
     },
   };

@@ -11,6 +11,7 @@ import { createSession, beginDraft, updateDraft, visibleDocument, commitDraft, u
 import { importDocument, readSnapshot, exportDocument, snapshotSVG, parseSVG, makeMandala, curveText, dragCurve, parseCurve, editSVG, refreshMandala, repeatSVG, resizeDocument, parseGcode, inspectLaser, splitCurve, svgTextLimit } from '/src/document/svg.ts';
 import { decodeProject, encodeProject } from '/src/document/project.ts';
 import { bindSelection } from '/src/document/selection.ts';
+import { setGeneratedShapeRemoved } from '/src/document/mandala-overrides.ts';
 import { bindPaint, updateBindings } from '/src/swatches/global.ts';
 import { applyExpandStroke } from '/src/geometry/stroke-command.ts';
 const result = document.getElementById('result');
@@ -80,6 +81,42 @@ try {
     try { decodeProject(JSON.stringify(bad)); } catch { rejected = true; }
     assert(rejected, 'reject unsafe or invalid project: ' + JSON.stringify(bad).slice(0,200));
   }
+  const omit = 'data-vs-omit';
+  const suppressed = readSnapshot(restored);
+  assert(setGeneratedShapeRemoved(suppressed, { seedPath, slot: 2 }, true), 'remove an entire generated single-leaf seed');
+  const suppressedProject = encodeProject({...snapshotSVG('omission.svg', suppressed), palettes});
+  const suppressedEnvelope = JSON.parse(suppressedProject);
+  assert(encodeProject(decodeProject(suppressedProject)) === suppressedProject, 'empty generated slot round trips without losing its index or transform');
+  const rejectsOmission = (mutate, description) => {
+    const bad = readSnapshot(decodeProject(suppressedProject));
+    const at = slot => bad.querySelector('[data-vs-instance="' + slot + '"]');
+    mutate(bad, at(0).firstElementChild, at);
+    let rejected = false;
+    try { decodeProject(JSON.stringify({...suppressedEnvelope, artwork: snapshotSVG('bad.svg', bad).artwork})); }
+    catch { rejected = true; }
+    assert(rejected, 'reject Mandala omission tampering: ' + description);
+  };
+  for (const raw of ['', '0', '-1', '02', '2 ', '2,', '2,,3', '2.0', '2e0', '2,2', '3,2', '8', '142', '99999999999999999999999']) {
+    rejectsOmission((_, seed) => seed.setAttribute(omit, raw), JSON.stringify(raw));
+  }
+  rejectsOmission((root) => root.setAttribute(omit, '2'), 'root metadata');
+  rejectsOmission((_, seed) => seed.closest('[data-vs-mandala]').setAttribute(omit, '2'), 'pattern metadata');
+  rejectsOmission((_, seed) => seed.parentNode.setAttribute(omit, '2'), 'wrapper metadata');
+  rejectsOmission((_, __, at) => at(1).firstElementChild.setAttribute(omit, '2'), 'replica metadata');
+  rejectsOmission((root, seed) => root.append(seed.cloneNode(true)), 'ordinary shape metadata');
+  rejectsOmission((_, seed) => {
+    const desc = seed.ownerDocument.createElementNS(seed.namespaceURI, 'desc');
+    desc.setAttribute(omit, '2');
+    seed.append(desc);
+  }, 'non-geometry metadata inside seed');
+  rejectsOmission((_, __, at) => at(1).firstElementChild.remove(), 'extra leaf missing');
+  rejectsOmission((_, __, at) => at(2).append(at(1).firstElementChild.cloneNode(true)), 'suppressed leaf still present');
+  rejectsOmission((_, __, at) => at(1).firstElementChild.setAttribute('d', 'M0 0 L1 1'), 'different generated geometry');
+  rejectsOmission((_, __, at) => at(2).setAttribute('transform', 'translate(999)'), 'empty wrapper transform changed');
+  const unrelated = wrapProbe => '<svg xmlns="http://www.w3.org/2000/svg"><circle r="1" ' + wrapProbe + '/></svg>';
+  let externalError;
+  try { parseSVG(unrelated(omit + '="2"')); } catch (error) { externalError = error; }
+  assert(externalError?.message.includes('Unsupported SVG attribute: ' + omit), 'external SVG allowlist still rejects Mandala omission metadata');
   const wrap = description => '<svg xmlns="http://www.w3.org/2000/svg">' + description + '</svg>';
   const nearLimit = wrap('<desc>' + 'a'.repeat(svgTextLimit - wrap('<desc></desc>').length) + '</desc>');
   const canonical = decodeProject(JSON.stringify({...envelope, artwork: nearLimit}));
@@ -131,7 +168,7 @@ try {
   assert(attrs(originalFill, ['fill','fill-opacity']) === '#abcdef|0.6' && attrs(reopenedNeighbor, ['stroke','stroke-opacity']) === '#abcdef|0.6', 'reopened arc fill and neighboring stroke still follow the global swatch');
   assert(attrs(outline, ['fill','fill-opacity']) === '#123456|0.4', 'expanded stroke stays at its last resolved paint');
   assert(!/data-vs-global-/.test(exportDocument(createSession(reopenedArc))), 'plain SVG strips arc project bindings');
-  result.textContent = 'PASS: linked and global paint project round trips, circular arc binding consumption and Undo, rejected invalid artwork/references, physical SVG';
+  result.textContent = 'PASS: linked and global paint project round trips, strict omission and geometry validation, circular arc binding consumption and Undo, rejected invalid artwork/references, physical SVG';
 } catch (error) {
   result.textContent = 'FAIL: ' + error.message;
 }

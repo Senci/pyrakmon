@@ -1,4 +1,7 @@
 import {
+  applyMandalaOmissions,
+  mandalaOmissions,
+  mandalaOmitAttr,
   mandalaTransform,
   parseAllowedSVG,
   svgLength,
@@ -39,6 +42,7 @@ function projectArtwork(text: string) {
     (_, attr) =>
       attr.name === pattern ||
       attr.name === instance ||
+      attr.name === mandalaOmitAttr ||
       attr.name === bindingAttrs.fill ||
       attr.name === bindingAttrs.stroke,
   );
@@ -52,6 +56,12 @@ function projectArtwork(text: string) {
   const viewBox = root.getAttribute("viewBox");
   if (viewBox !== null && !svgViewBox(viewBox))
     throw Error("Invalid project SVG viewBox.");
+  const omissionSelector = `[${mandalaOmitAttr}]`;
+  const unclaimedOmissions = new Set(
+    [root, ...root.querySelectorAll(omissionSelector)].filter((element) =>
+      element.hasAttribute(mandalaOmitAttr),
+    ),
+  );
   for (const group of root.querySelectorAll(`[${pattern}]`)) {
     if (
       group.localName !== "g" ||
@@ -71,7 +81,8 @@ function projectArtwork(text: string) {
     const options = fields as unknown as MandalaOptions;
     validateMandala(options);
     const { copies, rings } = options;
-    if (group.children.length !== copies * rings)
+    const count = copies * rings;
+    if (group.children.length !== count)
       throw Error("Invalid project Mandala instance count.");
     let seed: Element | undefined;
     for (const [i, wrapper] of Array.from(group.children).entries()) {
@@ -79,9 +90,8 @@ function projectArtwork(text: string) {
       if (
         wrapper.getAttribute(instance) !== String(i) ||
         wrapper.localName !== "g" ||
-        wrapper.children.length !== 1 ||
-        !shape ||
-        ["title", "desc"].includes(shape.localName) ||
+        wrapper.children.length > 1 ||
+        (shape && ["title", "desc"].includes(shape.localName)) ||
         wrapper
           .getAttributeNames()
           .some((key) => key !== instance && key !== "transform") ||
@@ -89,12 +99,29 @@ function projectArtwork(text: string) {
           mandalaTransform(options, Math.floor(i / copies), i % copies)
       )
         throw Error("Invalid project Mandala instance.");
-      const geometry = seedGeometry(shape);
-      if (!seed) seed = geometry;
-      else if (!seed.isEqualNode(geometry))
-        throw Error("Project Mandala copies must match their seed.");
+      if (!i) {
+        if (!shape) throw Error("Invalid project Mandala seed.");
+        for (const part of [
+          shape,
+          ...shape.querySelectorAll(omissionSelector),
+        ]) {
+          mandalaOmissions(part, count);
+          unclaimedOmissions.delete(part);
+        }
+        seed = seedGeometry(shape);
+      } else {
+        // Validate the actual generated geometry against exactly one seed projection.
+        const expected = seed!.cloneNode(true) as Element;
+        const present = applyMandalaOmissions(expected, i);
+        if (
+          present ? !shape || !expected.isEqualNode(seedGeometry(shape)) : shape
+        )
+          throw Error("Project Mandala copies must match their seed.");
+      }
     }
   }
+  if (unclaimedOmissions.size)
+    throw Error("Invalid project Mandala omissions location.");
   for (const wrapper of root.querySelectorAll(`[${instance}]`)) {
     if (!wrapper.parentElement?.hasAttribute(pattern))
       throw Error("Invalid project Mandala instance.");

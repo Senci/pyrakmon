@@ -24,7 +24,20 @@
     type DocumentSession,
     type DocumentSnapshot,
   } from "../document/session";
-  import { nodeAt, readSnapshot, snapshotSVG } from "../document/svg";
+  import {
+    generatedShapeAt,
+    isSeedLeaf,
+    setGeneratedShapeRemoved,
+    type GeneratedShape,
+  } from "../document/mandala-overrides";
+  import {
+    mandalaOmissions,
+    mandalaOmitAttr,
+    nodeAt,
+    patternPath,
+    readSnapshot,
+    snapshotSVG,
+  } from "../document/svg";
   import FileWorkflows from "../file-workflows/FileWorkflows.svelte";
   import {
     downloadSvgCopy,
@@ -119,12 +132,19 @@
   let samplesOpen = $state(false);
   let samplesTrigger: HTMLButtonElement;
   let samplesMenu: HTMLSpanElement;
+  type LinkedShapeTarget = GeneratedShape & { snapshot: DocumentSnapshot };
   let contextMenu = $state.raw<{
     x: number;
     y: number;
     returnTo: HTMLElement;
+    linkedShape?: LinkedShapeTarget;
+    linkedPattern?: { path: ElementPath; snapshot: DocumentSnapshot };
+    generatedRow?: boolean;
   } | null>(null);
   let contextContainer = $state<HTMLDivElement>();
+  let generatedPanel = $state<string>();
+  let generatedSlot = $state(1);
+  let generatedPicker = $state<HTMLSelectElement>();
   let space = $state(false);
   let shift = $state(false);
   let centerResize = $state(false);
@@ -276,6 +296,38 @@
     walk(root, []);
     return result;
   });
+  const mandalaPanels = $derived(
+    layers.filter((layer) => layer.icon === "flower"),
+  );
+  const generatedGroup = $derived(
+    nodeAt(
+      root,
+      mandalaPanels.find((layer) => layer.key === generatedPanel)?.path ?? [],
+    ),
+  );
+  const generatedCount = $derived(
+    generatedGroup?.hasAttribute("data-vs-mandala")
+      ? generatedGroup.children.length - 1
+      : 0,
+  );
+  const generatedShapes = $derived.by(() => {
+    const result: { key: string; label: string; target: GeneratedShape }[] = [];
+    const panel = mandalaPanels.find((layer) => layer.key === generatedPanel);
+    if (!panel) return result;
+    for (const layer of layers) {
+      if (
+        patternPath(root, layer.path)?.join(".") !== panel.key ||
+        !isSeedLeaf(nodeAt(root, layer.path))
+      )
+        continue;
+      result.push({
+        key: layer.key,
+        label: layer.label,
+        target: { seedPath: layer.path, slot: generatedSlot },
+      });
+    }
+    return result;
+  });
   const selected = $derived(new Set(paths.map((path) => path.join("."))));
   const linkedArtwork = "[data-vs-mandala], [data-vs-instance]";
   const deleteRefusal = $derived.by(() => {
@@ -285,7 +337,7 @@
       if (!path.length) return "The SVG root cannot be deleted.";
       const node = nodeAt(root, path);
       if (node?.closest(linkedArtwork) || node?.querySelector(linkedArtwork))
-        return "Linked Mandala artwork cannot be deleted.";
+        return "Linked Mandala artwork is protected. Right-click a generated shape to remove it without unlinking.";
       if (!node || !editable(root, path))
         return "Only editable artwork can be deleted.";
     }
@@ -634,6 +686,67 @@
       for (const index of path) node = node.children[index];
       node.remove();
     }
+    return commitDeletion(
+      nextRoot,
+      before,
+      `Deleted ${count} ${count === 1 ? "object" : "objects"}.`,
+    );
+  }
+  function showGeneratedShapes(path: ElementPath, slot = 1) {
+    leftOpen = true;
+    generatedPanel = path.join(".");
+    generatedSlot = slot;
+    void tick().then(() => {
+      generatedPicker?.scrollIntoView({ block: "nearest" });
+      generatedPicker?.focus({ preventScroll: true });
+    });
+  }
+  function unlinkMandala(
+    target: NonNullable<NonNullable<typeof contextMenu>["linkedPattern"]>,
+  ) {
+    if (
+      !selection ||
+      target.snapshot !== session.committed ||
+      session.draft ||
+      canvas?.isGestureActive()
+    )
+      return;
+    const next = readSnapshot(session.committed);
+    const group = nodeAt(next, target.path);
+    if (!group?.hasAttribute("data-vs-mandala")) return;
+    group.removeAttribute("data-vs-mandala");
+    for (const instance of group.children)
+      instance.removeAttribute("data-vs-instance");
+    for (const leaf of group.querySelectorAll(`[${mandalaOmitAttr}]`))
+      leaf.removeAttribute(mandalaOmitAttr);
+    commitDeletion(
+      next,
+      selection,
+      "Unlinked Mandala. Visible shapes stayed in place.",
+    );
+  }
+  function changeGeneratedShape(target: LinkedShapeTarget, remove: boolean) {
+    const before = selection;
+    if (
+      !before ||
+      target.snapshot !== session.committed ||
+      session.draft ||
+      canvas?.isGestureActive()
+    )
+      return;
+    const nextRoot = readSnapshot(session.committed);
+    if (!setGeneratedShapeRemoved(nextRoot, target, remove)) return;
+    commitDeletion(
+      nextRoot,
+      before,
+      `${remove ? "Removed" : "Restored"} one generated shape. The Mandala is still linked.`,
+    );
+  }
+  function commitDeletion(
+    nextRoot: SVGSVGElement,
+    before: SnapshotSelection,
+    message: string,
+  ) {
     const next = commitDocument(
       session,
       snapshotSVG(session.committed.name, nextRoot),
@@ -646,9 +759,7 @@
     session = next;
     selection = bindSelection(next.committed, []);
     booleanFeedback = null;
-    report(
-      `Deleted ${count} ${count === 1 ? "object" : "objects"}. Undo restores the selection.`,
-    );
+    report(`${message} Undo restores the original artwork and selection.`);
     focusCanvas();
     return true;
   }
@@ -656,15 +767,35 @@
     returnTo: HTMLElement,
     path?: ElementPath,
     point?: MouseEvent,
+    exactPath?: ElementPath,
+    rowTarget?: GeneratedShape,
   ) {
     if (canvas?.isGestureActive()) return;
     if (path && !session.draft && !selected.has(path.join(".")))
       canvas?.select([path]);
     const bounds = returnTo.getBoundingClientRect();
+    const linkedShape = !session.draft
+      ? (rowTarget ?? (exactPath && generatedShapeAt(root, exactPath)))
+      : undefined;
+    const targetPath =
+      exactPath ??
+      rowTarget?.seedPath ??
+      path ??
+      (paths.length === 1 ? paths[0] : undefined);
+    const linkedPattern =
+      !session.draft && targetPath && patternPath(root, targetPath);
     const menu = {
       x: point?.clientX ?? bounds.left + Math.min(bounds.width / 2, 20),
       y: point?.clientY ?? bounds.top + Math.min(bounds.height, 32),
       returnTo,
+      linkedShape: linkedShape && {
+        ...linkedShape,
+        snapshot: session.committed,
+      },
+      linkedPattern: linkedPattern
+        ? { path: linkedPattern, snapshot: session.committed }
+        : undefined,
+      generatedRow: !!rowTarget,
     };
     contextMenu = menu;
     clearModifiers();
@@ -792,9 +923,10 @@
       return;
     }
     const layerKey = target.dataset.layerPath;
+    const generatedRow = target.dataset.generatedShape;
     const plain = !event.altKey && !event.ctrlKey && !event.metaKey;
     if (
-      (onStage || layerKey !== undefined) &&
+      (onStage || layerKey !== undefined || generatedRow !== undefined) &&
       plain &&
       !event.repeat &&
       (event.key === "ContextMenu" || (event.shiftKey && event.key === "F10"))
@@ -804,6 +936,9 @@
       openContextMenu(
         target,
         layers.find((layer) => layer.key === layerKey)?.path,
+        undefined,
+        undefined,
+        generatedShapes.find((shape) => shape.key === generatedRow)?.target,
       );
       return;
     }
@@ -1167,6 +1302,72 @@
             <span>{layer.label}</span>
           </button>
         {/each}
+        {#each mandalaPanels as layer (layer.key)}
+          <button
+            type="button"
+            class="generated-toggle"
+            aria-label={`Generated shapes for ${layer.label}`}
+            aria-expanded={generatedPanel === layer.key}
+            onclick={() => {
+              if (generatedPanel === layer.key) generatedPanel = undefined;
+              else showGeneratedShapes(layer.path);
+            }}
+          >
+            <Icon name="flower" size={15} />
+            <span>Generated shapes</span>
+          </button>
+          {#if generatedPanel === layer.key && generatedCount}
+            <section class="generated-shapes" aria-label="Generated shapes">
+              <label>
+                Generated copy
+                <select
+                  bind:this={generatedPicker}
+                  aria-label="Generated copy"
+                  bind:value={generatedSlot}
+                >
+                  {#each Array.from({ length: generatedCount }, (_, index) => index + 1) as slot (slot)}
+                    <option value={slot}>Copy {slot + 1}</option>
+                  {/each}
+                </select>
+              </label>
+              {#each generatedShapes as shape (shape.key)}
+                {const removed = $derived(
+                  mandalaOmissions(
+                    nodeAt(root, shape.target.seedPath)!,
+                  ).includes(generatedSlot),
+                )}
+                <button
+                  type="button"
+                  title={`${shape.label}${removed ? " (removed)" : ""}`}
+                  data-generated-shape={shape.key}
+                  aria-haspopup="menu"
+                  disabled={!!session.draft}
+                  onclick={(event) =>
+                    openContextMenu(
+                      event.currentTarget,
+                      undefined,
+                      undefined,
+                      undefined,
+                      shape.target,
+                    )}
+                  oncontextmenu={(event) => {
+                    if (event.defaultPrevented) return;
+                    event.preventDefault();
+                    openContextMenu(
+                      event.currentTarget,
+                      undefined,
+                      event,
+                      undefined,
+                      shape.target,
+                    );
+                  }}
+                >
+                  <span>{shape.label}{removed ? " (removed)" : ""}</span>
+                </button>
+              {/each}
+            </section>
+          {/if}
+        {/each}
       </section>
     {/snippet}
     {#snippet right()}
@@ -1329,8 +1530,8 @@
         constrain={shift}
         {report}
         onPickArtwork={artworkPick ? pickArtwork : undefined}
-        onContextTarget={(path, element, event) =>
-          openContextMenu(element, path, event)}
+        onContextTarget={(path, element, event, exactPath) =>
+          openContextMenu(element, path, event, exactPath)}
       />
       {#if artworkPick}
         <div class="artwork-pick-hint" aria-hidden="true">
@@ -1394,58 +1595,122 @@
       tabindex="-1"
       aria-label="Canvas and Layers actions"
     >
-      <button
-        type="button"
-        role="menuitem"
-        tabindex="-1"
-        aria-label="Delete selection"
-        disabled={!!deleteRefusal}
-        onclick={() => {
-          closeContextMenu();
-          deleteSelection();
-        }}
-      >
-        Delete selection
-      </button>
-      {#if deleteRefusal}<small role="presentation">{deleteRefusal}</small>{/if}
-      <button
-        type="button"
-        role="menuitem"
-        tabindex="-1"
-        disabled={contextGroup?.status !== "applied"}
-        onclick={() => {
-          const result = contextGroup;
-          closeContextMenu();
-          if (result?.status === "applied") groupObjects(result);
-        }}
-      >
-        Group selection
-      </button>
-      {#if contextGroup?.status === "rejected"}<small role="presentation">
-          {contextGroup.reason}
-        </small>{/if}
-      {#each contextObjectEdits as { command, label, keys, reason }, index (command)}
+      {#if contextMenu.linkedShape}
+        {const target = $derived(contextMenu.linkedShape)}
+        {const leaf = $derived(
+          target.snapshot === session.committed &&
+            nodeAt(root, target.seedPath),
+        )}
+        {const removed = $derived(
+          !!leaf && mandalaOmissions(leaf).includes(target.slot),
+        )}
+        {const action = $derived(
+          removed ? "Restore generated shape" : "Remove generated shape",
+        )}
         <button
           type="button"
           role="menuitem"
           tabindex="-1"
-          aria-label={label}
-          disabled={!!reason}
-          title={reason ?? undefined}
+          aria-label={action}
+          disabled={!leaf || !!session.draft}
           onclick={() => {
-            const fromLayers =
-              contextMenu?.returnTo.dataset.layerPath !== undefined;
+            const selectedTarget = target;
+            const remove = !removed;
             closeContextMenu();
-            editObjects(command, fromLayers);
+            changeGeneratedShape(selectedTarget, remove);
           }}
         >
-          {label}
-          {#if prefs.shortcuts}<kbd>{modLabel} {keys}</kbd>{/if}
+          {action}
         </button>
-        {#if reason && reason !== deleteRefusal && contextObjectEdits.findIndex((entry) => entry.reason === reason) === index}
-          <small role="presentation">{reason}</small>
-        {/if}
-      {/each}
+      {/if}
+      {#if contextMenu.linkedPattern && !contextMenu.generatedRow}
+        {const target = $derived(contextMenu.linkedPattern)}
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          onclick={() => {
+            const slot = contextMenu?.linkedShape?.slot;
+            const selectedTarget = target;
+            closeContextMenu(false);
+            if (selectedTarget.snapshot === session.committed)
+              showGeneratedShapes(selectedTarget.path, slot);
+          }}
+        >
+          Manage generated shapes
+        </button>
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          aria-label="Unlink Mandala"
+          onclick={() => {
+            const selectedTarget = target;
+            closeContextMenu();
+            unlinkMandala(selectedTarget);
+          }}
+        >
+          Unlink Mandala
+        </button>
+      {/if}
+      {#if !contextMenu.generatedRow}
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          aria-label="Delete selection"
+          disabled={!!deleteRefusal}
+          onclick={() => {
+            closeContextMenu();
+            deleteSelection();
+          }}
+        >
+          Delete selection
+        </button>
+        {#if deleteRefusal && !contextMenu.linkedShape}<small
+            role="presentation"
+          >
+            {deleteRefusal}
+          </small>{/if}
+        <button
+          type="button"
+          role="menuitem"
+          tabindex="-1"
+          disabled={contextGroup?.status !== "applied"}
+          onclick={() => {
+            const result = contextGroup;
+            closeContextMenu();
+            if (result?.status === "applied") groupObjects(result);
+          }}
+        >
+          Group selection
+        </button>
+        {#if contextGroup?.status === "rejected"}<small role="presentation">
+            {contextGroup.reason}
+          </small>{/if}
+        {#each contextObjectEdits as { command, label, keys, reason }, index (command)}
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            aria-label={label}
+            disabled={!!reason}
+            title={reason ?? undefined}
+            onclick={() => {
+              const fromLayers =
+                contextMenu?.returnTo.dataset.layerPath !== undefined;
+              closeContextMenu();
+              editObjects(command, fromLayers);
+            }}
+          >
+            {label}
+            {#if prefs.shortcuts}<kbd>{modLabel} {keys}</kbd>{/if}
+          </button>
+          {#if reason && reason !== deleteRefusal && contextObjectEdits.findIndex((entry) => entry.reason === reason) === index}
+            <small role="presentation">{reason}</small>
+          {/if}
+        {/each}
+      {/if}
     </div>
   {/if}
   <dialog bind:this={settings} aria-label="Settings">

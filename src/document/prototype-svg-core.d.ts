@@ -50,6 +50,9 @@ declare module "virtual:vector-svg-core" {
     path: readonly number[],
     options: MandalaOptions,
   ): { svg: SVGSVGElement; path: readonly number[] };
+  export const mandalaOmitAttr: string;
+  export function mandalaOmissions(node: Element, count?: number): number[];
+  export function applyMandalaOmissions(clone: Element, slot: number): boolean;
   export function exportSVG(root: SVGSVGElement): string;
   type Path = readonly number[];
   type Curve = readonly CurveSegment[];

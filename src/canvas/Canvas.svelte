@@ -31,6 +31,7 @@
   } from "../document/svg";
   import {
     artworkHit,
+    exactHitPath,
     client,
     difference,
     editable,
@@ -111,6 +112,7 @@
       path: ElementPath,
       stage: HTMLElement,
       event: MouseEvent,
+      exactPath?: ElementPath,
     ) => void;
   }
   let {
@@ -1547,12 +1549,27 @@
       client(event),
       tool === "node" || event.altKey,
     );
-    if (!hit) return;
+    if (!hit) {
+      // Handles can intercept a right-click on the selected shape.
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".overlay") &&
+        selected.length === 1
+      )
+        onContextTarget(selected[0], stage, event);
+      return;
+    }
     const current = selected.find(
       (path) => path.length && prefix(path, hit.leaf),
     );
     const path = current ?? hit.path;
-    if (editable(graphic, path)) onContextTarget(path, stage, event);
+    if (editable(graphic, path)) {
+      const exactPath =
+        event.target instanceof SVGGeometryElement
+          ? exactHitPath(graphic, event.target)
+          : null;
+      onContextTarget(path, stage, event, exactPath ?? undefined);
+    }
   }}
   onpointermove={update}
   onpointerup={release}

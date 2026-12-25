@@ -93,6 +93,16 @@ suite: try {
   const get = (selector, code) => run(`${query(selector)}?.${code}`);
   for (let i = 0; i < 60 && !(await get(stage, "dataset.tool")); i++)
     await delay(50);
+  // These flows reload to get the untouched starter; svelte-recovery.mjs covers reopening.
+  await run(
+    `localStorage.setItem('pyrakmon.editor.v1','{"recover":false}');window.beforeReload=true`,
+  );
+  await send("Page.reload");
+  await waitFor(
+    async () =>
+      !(await run("window.beforeReload")) && (await get(stage, "dataset.tool")),
+    "editor without recovery",
+  );
   assert.equal(
     await get(stage, "dataset.tool"),
     "select",
@@ -809,9 +819,11 @@ suite: try {
     deviceScaleFactor: 1,
     mobile: false,
   });
+  await run("window.beforeReload=true");
   await send("Page.reload");
   await waitFor(
-    async () => await get(stage, "dataset.tool"),
+    async () =>
+      !(await run("window.beforeReload")) && (await get(stage, "dataset.tool")),
     "fresh editor after replacement audit",
   );
   if (await get(".guide", "isConnected")) await click("Close guide");

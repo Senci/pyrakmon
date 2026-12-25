@@ -195,6 +195,15 @@ try {
   });
   await send("Page.navigate", { url: target });
   await waitFor(() => run(`!!${selector(canvas)}`), "production editor mounts");
+  // These flows reload to get the untouched starter; svelte-recovery.mjs covers reopening.
+  await run(
+    `localStorage.setItem('pyrakmon.editor.v1','{"recover":false}');window.beforeReload=true`,
+  );
+  await send("Page.reload");
+  await waitFor(
+    () => run(`!window.beforeReload&&!!${selector(canvas)}`),
+    "editor without recovery",
+  );
   if (await run(`!!${button("Close guide")}`))
     await click(button("Close guide"));
   await open(file);

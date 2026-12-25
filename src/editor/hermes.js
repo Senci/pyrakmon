@@ -14,7 +14,11 @@ const path = `/${id}`;
 function Host() {
   const ref = useRef(null);
   useEffect(() => {
-    const dispose = mountEditor(ref.current, { hostReservedUndo: true });
+    const dispose = mountEditor(ref.current, {
+      hostReservedUndo: true,
+      // Electron would silently refuse to close the whole window.
+      confirmUnload: false,
+    });
     return () => {
       void dispose();
     };

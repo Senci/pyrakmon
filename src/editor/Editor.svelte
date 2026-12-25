@@ -6,6 +6,12 @@
   import { editable, type Point } from "../canvas/scene";
   import { groupSelection } from "../document/grouping";
   import {
+    loadRecovery,
+    recoveryKey,
+    saveRecovery,
+    type RecoveredDocument,
+  } from "../document/recovery";
+  import {
     applyObjectEdit,
     objectEditRefusal,
     type ObjectEdit,
@@ -75,17 +81,50 @@
     saveCopy = downloadSvgCopy,
     hostReservedUndo = false,
     showCoasterGallery = false,
+    confirmUnload = true,
   }: {
     saveCopy?: (copy: SvgCopy) => void;
     hostReservedUndo?: boolean;
     showCoasterGallery?: boolean;
+    /** Ask before closing the page when edits could not be kept for next time. */
+    confirmUnload?: boolean;
   } = $props();
   type Tool = (typeof tools)[number][0];
+  const preferenceKey = "pyrakmon.editor.v1";
+  const defaults = {
+    grid: true,
+    artboard: true,
+    hints: true,
+    shortcuts: true,
+    preflight: false,
+    recover: true,
+    opacity: 56,
+  };
+  const toggles = [
+    ["grid", "Show grid"],
+    ["artboard", "Show artboard"],
+    ["hints", "Show shortcut hints"],
+    ["shortcuts", "Keyboard shortcuts enabled"],
+    ["preflight", "Review laser preflight before export"],
+    ["recover", "Reopen last artwork on start"],
+  ] as const;
+  let prefs = $state(loadPreferences());
   const initial = sample("rosette");
-  const startingSession = createSession(initial.snapshot);
+  let recovered: RecoveredDocument | null = null;
+  let recoveryProblem = "";
+  if (prefs.recover) {
+    try {
+      recovered = loadRecovery(localStorage);
+    } catch (error) {
+      recoveryProblem = `Could not reopen your last artwork: ${error instanceof Error ? error.message : String(error)}`;
+    }
+  }
+  const startingSession = createSession(
+    recovered?.snapshot ?? initial.snapshot,
+  );
   let session = $state.raw(startingSession);
   let selection = $state.raw<SnapshotSelection | null>(
-    bindSelection(startingSession.committed, [initial.path]),
+    recovered ? null : bindSelection(startingSession.committed, [initial.path]),
   );
   let tool = $state<Tool>("select");
   let snapToGrid = $state(false);
@@ -116,15 +155,22 @@
   let colors = $state(restore());
   let settings: HTMLDialogElement;
   let replacementDialog: HTMLDialogElement;
-  let status = $state("SVG document");
-  let statusError = $state(false);
+  let status = $state(
+    recoveryProblem ||
+      (recovered
+        ? `Reopened ${recovered.snapshot.name} where you left off`
+        : "SVG document"),
+  );
+  let statusError = $state(!!recoveryProblem);
   let artworkPick = $state.raw<{
     request: ArtworkPaintPick;
     snapshot: DocumentSnapshot;
     selection: SnapshotSelection;
     sampling: boolean;
   } | null>(null);
-  let loadedSnapshot = $state.raw(startingSession.committed);
+  let loadedSnapshot = $state.raw<DocumentSnapshot>(
+    recovered?.edited ? { name: "", artwork: "" } : startingSession.committed,
+  );
   let pendingReplacement = $state.raw<{
     session: DocumentSession;
     change: FileChange;
@@ -185,22 +231,6 @@
       ? repeatPreview.paths
       : [],
   );
-  const preferenceKey = "pyrakmon.editor.v1";
-  const defaults = {
-    grid: true,
-    artboard: true,
-    hints: true,
-    shortcuts: true,
-    preflight: false,
-    opacity: 56,
-  };
-  const toggles = [
-    ["grid", "Show grid"],
-    ["artboard", "Show artboard"],
-    ["hints", "Show shortcut hints"],
-    ["shortcuts", "Keyboard shortcuts enabled"],
-    ["preflight", "Review laser preflight before export"],
-  ] as const;
   function loadPreferences() {
     const next = { ...defaults };
     try {
@@ -217,7 +247,6 @@
     }
     return next;
   }
-  let prefs = $state(loadPreferences());
   function savePreferences() {
     try {
       localStorage.setItem(preferenceKey, JSON.stringify(prefs));
@@ -230,6 +259,40 @@
     statusError = error;
   }
   const committed = $derived(session.committed);
+  let kept: DocumentSnapshot = startingSession.committed;
+  let keepFailed = false;
+  /** Keep committed artwork for the next start; previews never count. */
+  function keepWork() {
+    if (!prefs.recover || kept === session.committed) return;
+    try {
+      saveRecovery(localStorage, {
+        snapshot: session.committed,
+        edited: hasUnexportedChanges,
+      });
+      kept = session.committed;
+      keepFailed = false;
+    } catch {
+      if (!keepFailed)
+        report(
+          "This artwork can't be restored after closing. Save a project to keep it.",
+          true,
+        );
+      keepFailed = true;
+    }
+  }
+  $effect(() => {
+    if (!prefs.recover) {
+      try {
+        localStorage.removeItem(recoveryKey);
+      } catch {
+        /* storage optional */
+      }
+      return;
+    }
+    if (kept === committed) return;
+    const timer = setTimeout(keepWork, 400);
+    return () => clearTimeout(timer);
+  });
   const root = $derived(readSnapshot(committed));
   const paths = $derived(
     selection ? (selectionPaths(committed, selection) ?? []) : [],
@@ -382,6 +445,7 @@
   onMount(() => {
     focusCanvas();
     return () => {
+      keepWork();
       artworkPick = null;
     };
   });
@@ -1111,6 +1175,12 @@
 </script>
 
 <svelte:window
+  onpagehide={keepWork}
+  onbeforeunload={(event) => {
+    if (!confirmUnload) return;
+    keepWork();
+    if (keepFailed && hasUnexportedChanges) event.preventDefault();
+  }}
   onblur={() => {
     clearModifiers();
     cancelArtworkPick(false);

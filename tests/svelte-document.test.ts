@@ -5,6 +5,7 @@ import {
   commitDocument,
   commitDraft,
   createSession,
+  redo,
   undo,
   updateDraft,
   visibleDocument,
@@ -103,6 +104,35 @@ test("atomic commands skip no-ops, reject active previews and keep the latest 25
   for (let i = 0; i < 24; i++) session = undo(session);
   expect(session.committed.artwork).toBe("5");
   expect(session.history).toEqual([]);
+});
+
+test("redo replays exact snapshots in order and never records previews or no-ops", () => {
+  const base = createSession({ name: "base.svg", artwork: "0" });
+  const first = commitDocument(base, { name: "first.svg", artwork: "1" });
+  const second = commitDocument(first, { name: "second.svg", artwork: "2" });
+  const back = undo(undo(second));
+  expect(back.future).toEqual([second.committed, first.committed]);
+  expect(Object.isFrozen(back.future)).toBe(true);
+  expect(commitDocument(back, { ...back.committed })).toBe(back);
+  const drafting = beginDraft(back);
+  const token = drafting.draft.token;
+  const draft = updateDraft(drafting, token, {
+    name: "preview.svg",
+    artwork: "?",
+  });
+  expect(cancelDraft(draft, token)).toEqual(back);
+  const forward = redo(draft);
+  expect(forward.draft).toBeNull();
+  expect(forward.committed).toBe(first.committed);
+  expect(redo(forward)).toEqual(second);
+  expect(redo(second)).toBe(second);
+  expect(redo(commitDraft(draft, token)).committed).toBe(draft.draft?.preview);
+  const branch = commitDocument(back, { name: "branch.svg", artwork: "3" });
+  expect(branch.future).toEqual([]);
+  expect(redo(branch)).toBe(branch);
+  expect(redo(createSession(back.committed)).committed).not.toBe(
+    first.committed,
+  );
 });
 
 test("selection paths are owned and valid only against their bound snapshot", () => {

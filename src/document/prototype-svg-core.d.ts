@@ -23,7 +23,20 @@ declare module "virtual:vector-svg-core" {
   export const SAMPLE: string;
   export const rosetteSeed: string;
   export const mandalaDefaults: MandalaOptions;
+  export const svgTextLimit: number;
+  export function svgViewBox(
+    raw: string,
+  ): [number, number, number, number] | null;
+  export function mandalaTransform(
+    options: MandalaOptions,
+    ring: number,
+    copy: number,
+  ): string | null;
   export function parseSVG(text: string): SVGSVGElement;
+  export function parseAllowedSVG(
+    text: string,
+    projectAttribute: (node: Element, attribute: Attr) => boolean,
+  ): SVGSVGElement;
   export function parseCurve(d: string): CurveSegment[];
   export function curveText(curve: readonly CurveSegment[]): string;
   export function dragCurve(
@@ -37,6 +50,9 @@ declare module "virtual:vector-svg-core" {
     path: readonly number[],
     options: MandalaOptions,
   ): { svg: SVGSVGElement; path: readonly number[] };
+  export const mandalaOmitAttr: string;
+  export function mandalaOmissions(node: Element, count?: number): number[];
+  export function applyMandalaOmissions(clone: Element, slot: number): boolean;
   export function exportSVG(root: SVGSVGElement): string;
   type Path = readonly number[];
   type Curve = readonly CurveSegment[];

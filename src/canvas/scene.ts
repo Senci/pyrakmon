@@ -86,10 +86,9 @@ export function render(root: SVGSVGElement, art: SVGSVGElement) {
     root.setAttribute("viewBox", artBox(art).join(" "));
 }
 
-export function hitPath(
+export function exactHitPath(
   root: SVGSVGElement,
   target: EventTarget | null,
-  nodeMode: boolean,
 ): ElementPath | null {
   if (
     !(target instanceof SVGGraphicsElement) ||
@@ -104,6 +103,16 @@ export function hitPath(
     path.unshift(Array.from(parent.children).indexOf(current));
     current = parent;
   }
+  return path;
+}
+
+export function hitPath(
+  root: SVGSVGElement,
+  target: EventTarget | null,
+  nodeMode: boolean,
+): ElementPath | null {
+  const path = exactHitPath(root, target);
+  if (!path) return null;
   const pattern = patternPath(root, path);
   if (pattern && path[pattern.length] > 0)
     return nodeMode

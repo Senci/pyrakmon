@@ -27,6 +27,28 @@ Both `nonzero` and `evenodd` inputs, including inherited rules, can contain hole
 
 Not supported: single-shape Add, key-object Subtract, non-destructive compounds, Divide by open lines, implicit closing of open paths/polylines, overlapping group/descendant selections, flattening or crossing a group with non-unit opacity, unsupported paint, unit-bearing or percentage geometry attributes, linked seeds or copies, referenced/dynamic styles and paint servers. Linked artwork outside the selection is preserved. Singular/unstable transforms (including shared ancestors through the SVG root), malformed contours, zero-area operands and over-limit geometry fail closed. Limits include 384 input segments across the selection, 1,800 output segments, and absolute transformed coordinates/radii up to 10⁷ SVG units. The detached candidate is validated by the external SVG allowlist before commit; a rejection never publishes partially computed geometry.
 
+## Expand Stroke (Stages 12A–12B)
+
+Select individual objects, then choose **Expand Stroke** in the Inspector. The command accepts up to 16 unlinked SVG paths or circles at once. Straight paths support open and explicitly closed `M/L/H/V/Z` subpaths, butt/round/square caps, and bevel/round/miter joins. A miter beyond the limit becomes a bevel. Round caps and joins use circular SVG arcs. Circles become concentric-arc rings, or disks when the stroke reaches the center. Dashed strokes, non-scaling strokes, brushes and linked artwork are out of scope.
+
+`stroke.ts` constructs segment bodies and outer joins in the object's SVG user space, using the fill Boolean engine to unite overlapping pieces within each path. The limit is 16 segments per source path, including nonempty close segments. Stroke width and circle geometry must be unitless; move-only subpaths, zero-length or very short features, unstable unions and out-of-range coordinates are refused. The Boolean engine uses floating-point tolerances.
+
+`applyExpandStroke` keeps each replacement in its original parent and paint slot. If a fill was present, an ordinary group holds the separate original fill below the outline and retains the object's transform and compositing opacity. The outline uses the original stroke color and stroke opacity with no stroke of its own. The command validates that the candidate can reopen as ordinary SVG before committing. A refusal leaves artwork, selection and history unchanged; one Undo restores all original objects and their selection.
+
+### Circular SVG path arcs (12B)
+
+One subpath: a move followed by up to 16 `A`/`a` segments with equal positive radii, on one circle and sweeping in the same direction. This covers single arcs (either sweep, minor or major) and smooth co-circular joins; no join patch is required at a continuous tangent, regardless of join style. An open subpath must cover less than one revolution. An explicit `Z` is supported only after a single complete turn whose endpoint equals the move point. The ring keeps its hole. Arc rotation is irrelevant in the object's local circular geometry; existing object and ancestor transforms remain in their original order.
+
+The outline is built directly from radii `R ± strokeWidth/2`, with radial butt caps, tangent square caps or circular round caps. Export subdivides rims into at most quarter-circle `A` commands, not line or Bézier approximations. The open cap sectors must be certifiably disjoint: each extends by at most `atan(halfWidth / innerRadius)` beyond its radial endpoint. Even some visually valid caps are refused by that bound. Radii correction, near-diameter chords (except axis-aligned semicircles), collapsed or thin features, mixed line/arc paths, multiple subpaths, sharp or non-co-circular joins, closing chords and overlapping arcs are refused. Center agreement uses a floating-point roundoff guard, not a curve-fitting tolerance or a pixel-perfect rendering claim.
+
+### Proposed contract for future general cubic and elliptic offsets (not implemented)
+
+- Use a physical error budget, initially at most **0.01 mm** for the exported boundary after all object, ancestor and viewBox/viewport transforms. Require an unambiguous user-space-to-mm map; otherwise refuse. For affine maps, convert the physical budget to a local bound using an upper bound on the largest singular value of the complete linear map (including anisotropic scale and skew). Reserve and verify part of the budget for subdivision, intersections, and serialization/reparse error.
+- Certify a bidirectional distance bound on the _final_ outline boundary against the independently defined SVG stroke region, including joins, caps, clipping of overlaps and holes. Use interval bounds or another conservative certificate over parameter intervals, not a fixed sample grid or agreement at the endpoints. Require topology and winding/containment to match separately; a small distance bound does not certify a narrow hole or near contact.
+- Bound work and reject when certification fails, including unresolved stationary tangents/cusps, offset singularities, near-tangent intersections, uncertain winding, insufficient clearance, invalid data or exhausted subdivision budget. No silent polyline flattening. Verify independently with analytic fixtures where available and stress cases that falsify bounds/topology, then confirm exported SVG in Chromium. Pixel comparisons are useful regression evidence, not the certificate.
+
+General cubic, quadratic and noncircular elliptic offsets remain disabled; the proposed budget is an acceptance condition for future work, not a guarantee of this implementation.
+
 ## Dependency and artifact proof
 
 npm published candidates (unpacked registry bytes, **not** shipped browser payload):

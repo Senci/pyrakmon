@@ -26,7 +26,7 @@ assert.ok(
 const pluginId = legacy
   ? "vector-studio"
   : editor
-    ? "pyrakmon-svelte"
+    ? "pyrakmon"
     : curve
       ? "vector-studio-linked-curves"
       : "vector-studio-svelte-spike";

@@ -2,7 +2,7 @@ name: Quality
 
 on:
   push:
-    branches: [main]
+    branches: [main, ci/faster-everyday-editing]
   pull_request:
     branches: [main]
 
@@ -41,4 +41,6 @@ jobs:
           ln -s "$browser" "$RUNNER_TEMP/pyrakmon-bin/chromium"
           printf '%s\n' "$RUNNER_TEMP/pyrakmon-bin" >> "$GITHUB_PATH"
       - run: bun install --frozen-lockfile
+      - name: Committed Hermes bundle matches a fresh build
+        run: bash scripts/rebuild-hermes-plugin.sh --check
       - run: bun run check:quality

@@ -169,7 +169,6 @@ try {
       clickCount: 1,
     });
   }
-  await key("d", 2);
   assert.deepEqual(await selected(), []);
   const [fx, fy] = frontCenter;
   const destination = [fx + 26, fy + 5];
@@ -206,7 +205,6 @@ try {
     original,
     "one Z restores the constrained move",
   );
-  await key("d", 2);
   await clickShape("front");
   await clickShape("back", 8);
   assert.deepEqual(

@@ -9,6 +9,7 @@
     type SnapshotSelection,
   } from "../document/selection";
   import {
+    amendDocument,
     beginDraft,
     cancelDraft,
     commitDocument,
@@ -31,6 +32,7 @@
   } from "../document/svg";
   import {
     artworkHit,
+    exactHitPath,
     client,
     difference,
     editable,
@@ -57,6 +59,15 @@
     resizeStops,
     rotateSpec,
   } from "./transform";
+  import {
+    artworkBounds,
+    envelope,
+    gridStep,
+    layoutOffsets,
+    snapPoint,
+    translate,
+    type LayoutOperation,
+  } from "./precision";
 
   import {
     moveAnchors,
@@ -66,6 +77,7 @@
     nodeOverlay,
     type NodeCommand,
   } from "./nodes";
+  import { incoming, penAnchorLimit, penSegments, type PenAnchor } from "./pen";
 
   const nodeIcons = {
     corner: "angle",
@@ -82,22 +94,29 @@
   interface Props {
     session: DocumentSession;
     selection?: SnapshotSelection | null;
-    tool?: "select" | "node" | "hand" | "rect" | "ellipse";
+    tool?: "select" | "node" | "hand" | "rect" | "ellipse" | "pen";
     grid?: boolean;
+    snapToGrid?: boolean;
     artboard?: boolean;
     leftInset?: number;
     rightInset?: number;
+    topInset?: number;
     zoom?: number;
     nodeControls?: boolean;
     repeatGhosts?: readonly ElementPath[];
     constrain?: boolean;
     shortcuts?: boolean;
+    /** The host prevented this keydown only to hand it to the editor. */
+    hostYieldedKey?: (event: KeyboardEvent) => boolean;
+    showPenHints?: boolean;
     temporaryPan?: boolean;
     report?: (message: string) => void;
+    onPickArtwork?: (graphic: SVGSVGElement, point: Point) => void;
     onContextTarget?: (
       path: ElementPath,
       stage: HTMLElement,
       event: MouseEvent,
+      exactPath?: ElementPath,
     ) => void;
   }
   let {
@@ -105,16 +124,21 @@
     selection = $bindable(null),
     tool = $bindable("select"),
     grid = true,
+    snapToGrid = false,
     artboard = true,
     leftInset = 0,
     rightInset = 0,
+    topInset = 0,
     zoom = $bindable(1),
     nodeControls = true,
     repeatGhosts = [],
     constrain = false,
     shortcuts = true,
+    hostYieldedKey = () => false,
+    showPenHints = true,
     temporaryPan = false,
     report = () => {},
+    onPickArtwork,
     onContextTarget,
   }: Props = $props();
   let stage: HTMLDivElement;
@@ -128,6 +152,13 @@
     point: Point;
   } | null>(null);
   let fixed = $state.raw<Point | null>(null);
+  let snapGuide = $state.raw<Point | null>(null);
+  let gridMap = $state.raw<DOMMatrixReadOnly | null>(null);
+  const guidePoint = $derived(
+    gridMap && snapGuide && project(gridMap, snapGuide),
+  );
+  const instanceId = $props.id();
+  const gridId = instanceId + "-snap-grid";
   type BoxOverlay = {
     outlines: { path: string; points: string }[];
     pivot: Point | null;
@@ -197,6 +228,24 @@
       : null,
   );
   let boxes = $state.raw<BoxOverlay | null>(null);
+  let pen = $state.raw<{
+    base: DocumentSnapshot;
+    anchors: readonly PenAnchor[];
+  } | null>(null);
+  let penMap = $state.raw<DOMMatrix | null>(null);
+  const penCurve = $derived(penSegments(pen?.anchors ?? []));
+  const penOverlay = $derived.by(() => {
+    const map = penMap;
+    if (!map || !pen) return null;
+    const last = pen.anchors.at(-1);
+    return {
+      transform: `matrix(${map.a} ${map.b} ${map.c} ${map.d} ${map.e} ${map.f})`,
+      anchors: pen.anchors.map(({ point }) => project(map, point)),
+      tangent: last?.outgoing
+        ? { a: project(map, incoming(last)), b: project(map, last.outgoing) }
+        : null,
+    };
+  });
   let width = $state(0),
     height = $state(0);
   let space = $state(false),
@@ -213,14 +262,15 @@
   const gutterLeft = $derived(width >= 650 ? leftInset : 0);
   const gutterRight = $derived(width >= 650 ? rightInset : 0);
   const centerX = $derived((width + gutterLeft - gutterRight) / 2);
+  const centerY = $derived((height + topInset) / 2);
   const visible = $derived(visibleDocument(session));
   const measureRepeat = $derived(foreignDraft() && repeatGhosts.length > 0);
   const art = $derived(readSnapshot(visible));
-  const [, , artWidth, artHeight] = $derived(artBox(art));
+  const [artX, artY, artWidth, artHeight] = $derived(artBox(art));
   const scale = $derived(
     Math.min(
       Math.max(1, width - gutterLeft - gutterRight - 72) / artWidth,
-      Math.max(1, height - 72) / artHeight,
+      Math.max(1, height - topInset - 72) / artHeight,
     ) * zoom,
   );
   const remembered = new WeakMap<DocumentSnapshot, SnapshotSelection>();
@@ -237,6 +287,7 @@
     observedSelection?: SnapshotSelection | null;
     revert?: () => void;
     done?: () => void;
+    modifiers?: (event: KeyboardEvent) => void;
   }
   let gesture: Gesture | null = null;
 
@@ -268,9 +319,13 @@
   $effect(() => {
     if (!graphic || !overlay) return;
     // Viewport and visible geometry can change without altering selection paths.
-    void [visible, scale, pan, centerX, height];
+    void [visible, scale, pan, centerX, centerY, width, height];
     const m = inverse(overlay);
+    const artworkMatrix = snapToGrid && graphic.getScreenCTM();
+    gridMap = m && artworkMatrix ? m.multiply(artworkMatrix) : null;
     const locked = foreignDraft();
+    const rootMap = tool === "pen" ? graphic.getScreenCTM() : null;
+    penMap = rootMap && m ? m.multiply(rootMap) : null;
     boxes =
       m && tool === "select" && (!locked || marquee)
         ? selectionOverlay(
@@ -369,6 +424,7 @@
           mode !== gesture.mode)
       )
         finish(false);
+      if (pen && (pen.base !== base || token || mode !== "pen")) pen = null;
       if (currentSelection && currentSelection.snapshot !== base)
         selection = remembered.get(base) ?? null;
       if (selection?.snapshot === base) remembered.set(base, selection);
@@ -385,11 +441,11 @@
   export function zoomBy(factor: number, anchor?: Point) {
     if (gesture || !Number.isFinite(factor) || factor <= 0) return;
     const next = Math.min(20, Math.max(0.05, zoom * factor));
-    const center = anchor ? stagePoint(anchor) : { x: centerX, y: height / 2 };
+    const center = anchor ? stagePoint(anchor) : { x: centerX, y: centerY };
     const ratio = next / zoom;
     pan = {
       x: (pan.x + centerX - center.x) * ratio + center.x - centerX,
-      y: (pan.y + height / 2 - center.y) * ratio + center.y - height / 2,
+      y: (pan.y + centerY - center.y) * ratio + center.y - centerY,
     };
     zoom = next;
   }
@@ -444,6 +500,7 @@
     return distinct;
   }
   function setSelection(paths: readonly ElementPath[]) {
+    nudged = null;
     if (paths.length !== 1 || (active && active.path !== key(paths[0])))
       active = null;
     if (paths.length !== 1 || (pivot && pivot.path !== key(paths[0])))
@@ -451,12 +508,105 @@
     selection = bindSelection(session.committed, paths);
     remembered.set(session.committed, selection);
   }
+  /** Last nudge result. A run of nudges on one selection is a single undo step. */
+  let nudged: DocumentSnapshot | null = null;
+  function commitNudge(root: SVGSVGElement, restore: () => void) {
+    const next = snapshotSVG(session.committed.name, root);
+    session =
+      nudged === session.committed && session.history.length
+        ? amendDocument(session, next)
+        : commitDocument(session, next);
+    restore();
+    nudged = session.committed;
+  }
+  /** Move the selection along the document axes, in SVG user units. */
+  export function nudge(dx: number, dy: number) {
+    if (tool === "node") return nudgeNode(dx, dy);
+    const paths = selected;
+    if (
+      gesture ||
+      session.draft ||
+      tool !== "select" ||
+      !paths.length ||
+      paths.some((path) => !path.length)
+    )
+      return false;
+    const root = readSnapshot(session.committed);
+    if (!movePaths(root, paths, () => ({ x: dx, y: dy }))) return false;
+    commitNudge(root, () => setSelection(paths));
+    return true;
+  }
+  export function selectAll() {
+    if (gesture || session.draft) return false;
+    if (tool === "node" && nodePath && handles?.anchors.length) {
+      selectAnchors(
+        nodePath,
+        handles.anchors.map(({ index }) => index),
+      );
+      return true;
+    }
+    const paths = Array.from(committedArt.children, (_, i) => [i]).filter(
+      (path) => editable(committedArt, path),
+    );
+    if (!paths.length) return false;
+    if (tool !== "select") tool = "select";
+    setSelection(paths);
+    return true;
+  }
+  /** Translate each path by a document-space offset. `null` means unmeasurable. */
+  function movePaths(
+    root: SVGSVGElement,
+    paths: readonly ElementPath[],
+    offset: (index: number) => Point,
+  ) {
+    const toScreen = graphic.getScreenCTM();
+    if (!toScreen) return null;
+    let changed = false;
+    for (const [i, path] of paths.entries()) {
+      const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
+      if (!fromScreen) return null;
+      const map = fromScreen.multiply(toScreen);
+      changed =
+        translate(
+          root,
+          path,
+          difference(project(map, offset(i)), project(map, { x: 0, y: 0 })),
+        ) || changed;
+    }
+    if (changed) regenerate(root, paths);
+    return changed;
+  }
   export function isGestureActive() {
     return gesture !== null;
   }
+  export function arrange(operation: LayoutOperation) {
+    if (gesture || session.draft) return "Finish the current edit first.";
+    const minimum =
+      operation === "horizontal" || operation === "vertical" ? 3 : 2;
+    if (selected.length < minimum || selected.some((path) => !path.length))
+      return `Select at least ${minimum} objects.`;
+    const boxes = artworkBounds(graphic, selected);
+    if (!boxes) return "Could not measure the selected artwork.";
+    const offsets = layoutOffsets(boxes, operation);
+    if (!offsets)
+      return "Not enough room for equal gaps between the outer objects.";
+    const root = readSnapshot(session.committed);
+    const paths = selected;
+    const changed = movePaths(root, paths, (i) => offsets[i]);
+    if (changed === null)
+      return "Cannot arrange objects in a collapsed coordinate system.";
+    if (!changed) return "The selection is already arranged.";
+    session = commitDocument(
+      session,
+      snapshotSVG(session.committed.name, root),
+    );
+    setSelection(paths);
+    return null;
+  }
   export function cancel() {
-    if (!gesture) return false;
+    if (!gesture && !pen) return false;
     finish(false);
+    pen = null;
     return true;
   }
   function begin(
@@ -498,6 +648,7 @@
     if (!g) return;
     gesture = null;
     fixed = null;
+    snapGuide = null;
     if (stage?.hasPointerCapture(g.id)) stage.releasePointerCapture(g.id);
     if (g.token && session.draft?.token === g.token) {
       session = commit
@@ -546,13 +697,17 @@
     if (gesture || (e.button !== 0 && e.button !== 1)) return;
     e.preventDefault();
     focus();
+    if (onPickArtwork && e.button === 0) {
+      if (e.isPrimary) onPickArtwork(graphic, client(e));
+      return;
+    }
     if (e.button === 1 || tool === "hand") {
       startPan(e);
       return;
     }
     if (space || temporaryPan) {
       const objects = selected.filter((path) => path.length);
-      if (!objects.length) startPan(e);
+      if (tool === "pen" || !objects.length) startPan(e);
       else if (!session.draft) startMove(e, objects);
       return;
     }
@@ -567,6 +722,10 @@
     }
     if (tool === "rect" || tool === "ellipse") {
       startDraw(e, tool);
+      return;
+    }
+    if (tool === "pen") {
+      startPen(e);
       return;
     }
     const handle =
@@ -625,6 +784,7 @@
     startMove(e, selected, hit);
   }
   function selectAnchors(path: ElementPath, indices: readonly number[]) {
+    nudged = null;
     active = { snapshot: session.committed, path: key(path), indices };
   }
   function startNode(e: PointerEvent, handle: SVGElement) {
@@ -731,7 +891,7 @@
       return false;
     }
   }
-  export function nudgeNode(dx: number, dy: number) {
+  function nudgeNode(dx: number, dy: number) {
     const path = nodePath,
       curve = nodeData.curve;
     if (
@@ -745,11 +905,13 @@
     )
       return false;
     try {
-      editNode(
-        path,
-        moveAnchors(curve, activeIndices, { x: dx, y: dy }),
-        activeIndices,
-      );
+      const indices = activeIndices,
+        root = readSnapshot(session.committed);
+      writeCurve(root, path, moveAnchors(curve, indices, { x: dx, y: dy }));
+      commitNudge(root, () => {
+        setSelection([path]);
+        selectAnchors(path, indices);
+      });
       return true;
     } catch (error) {
       report(error instanceof Error ? error.message : String(error));
@@ -1065,6 +1227,92 @@
         selectAnchors(path, pending?.kind === "nodes" ? pending.hits : []),
     );
   }
+  function startPen(e: PointerEvent) {
+    const before = pen;
+    const anchors = before?.anchors ?? [];
+    const start = client(e);
+    const screen = graphic.getScreenCTM();
+    const m = inverse(graphic);
+    if (!screen || !m) return;
+    const moved = (event: PointerEvent) =>
+      Math.hypot(event.clientX - start.x, event.clientY - start.y) >= 3;
+    if (anchors.length >= 2) {
+      const first = project(screen, anchors[0].point);
+      if (Math.hypot(first.x - start.x, first.y - start.y) <= 8) {
+        let close = true;
+        begin(
+          e,
+          false,
+          (event) => {
+            close = !moved(event);
+          },
+          {
+            done: () => {
+              if (close) finishPen(true);
+            },
+          },
+        );
+        return;
+      }
+    }
+    if (!before && graphic.querySelectorAll("*").length >= 1500) {
+      report("This editor supports up to 1,500 elements.");
+      return;
+    }
+    if (anchors.length >= penAnchorLimit) {
+      report("Pen anchor limit reached. Finish or close this path.");
+      return;
+    }
+    const base = session.committed;
+    const toArtwork = (p: Point) => {
+      const { x, y } = project(m, p);
+      return { x: rounded(x), y: rounded(y) };
+    };
+    const point = toArtwork(start);
+    const updateAnchor = (event: PointerEvent) => {
+      const outgoing = moved(event) ? toArtwork(client(event)) : undefined;
+      pen = { base, anchors: [...anchors, { point, outgoing }] };
+    };
+    begin(e, false, updateAnchor, {
+      revert: () => {
+        pen = before;
+      },
+    });
+    updateAnchor(e);
+  }
+  function finishPen(closed = false) {
+    if (
+      gesture ||
+      session.draft ||
+      pen?.base !== session.committed ||
+      penCurve.length < 2
+    )
+      return;
+    const curve = closed ? penSegments(pen.anchors, true) : penCurve;
+    if (curve.some(({ v }) => v.some((n) => !Number.isFinite(n)))) {
+      report("Curve coordinates are outside the editable range.");
+      return;
+    }
+    const root = readSnapshot(session.committed);
+    const path = [root.children.length];
+    const shape = root.ownerDocument.createElementNS(svgNS, "path");
+    shape.setAttribute("d", curveText(curve));
+    shape.setAttribute("fill", "none");
+    shape.setAttribute("stroke", "#82e9ce");
+    shape.setAttribute("stroke-width", String(rounded(artBox(root)[2] / 340)));
+    root.append(shape);
+    pen = null;
+    session = commitDocument(
+      session,
+      snapshotSVG(session.committed.name, root),
+    );
+    select([path]);
+    tool = "node";
+    focus();
+    report(
+      `${closed ? "Closed" : "Open"} path drawn. Drag nodes or handles to refine it.`,
+    );
+  }
   function startDraw(e: PointerEvent, kind: "rect" | "ellipse") {
     const m = inverse(graphic);
     if (!m) return;
@@ -1131,6 +1379,13 @@
   ) {
     let moved = false;
     const origin = client(e);
+    const artworkToScreen = graphic.getScreenCTM();
+    const fromScreen = inverse(graphic);
+    const boxes = snapToGrid && artworkBounds(graphic, paths);
+    const box = boxes ? envelope(boxes) : null;
+    const anchor = box ? { x: box.left, y: box.top } : null;
+    const startInArtwork = fromScreen && project(fromScreen, origin);
+    const gridOrigin = { x: artX, y: artY };
     const targets = paths.flatMap((path) => {
       const n = graphics(graphic, path);
       const parent = n?.parentElement;
@@ -1143,48 +1398,85 @@
               path,
               matrix,
               start: project(matrix, origin),
-              transform: n.getAttribute("transform"),
             },
           ]
         : [];
     });
     if (!targets.length || targets.length !== paths.length) return;
+    let lastPointer = e;
+    function move(
+      event: PointerEvent,
+      modifiers: MouseEvent | KeyboardEvent = event,
+    ) {
+      const delta = difference(client(event), origin);
+      snapGuide = null;
+      if (Math.hypot(delta.x, delta.y) < 1) {
+        preview();
+        return;
+      }
+      const proportional =
+        modifiers.shiftKey || (modifiers === event && constrain);
+      if (proportional) {
+        const step = Math.PI / 4;
+        const angle = Math.round(Math.atan2(delta.y, delta.x) / step) * step;
+        const x = Math.cos(angle),
+          y = Math.sin(angle);
+        const length = delta.x * x + delta.y * y;
+        delta.x = length * x;
+        delta.y = length * y;
+      }
+      let p = { x: origin.x + delta.x, y: origin.y + delta.y };
+      if (
+        anchor &&
+        artworkToScreen &&
+        fromScreen &&
+        startInArtwork &&
+        !modifiers.altKey &&
+        !proportional
+      ) {
+        const d = difference(project(fromScreen, p), startInArtwork);
+        const snapped = snapPoint(
+          { x: anchor.x + d.x, y: anchor.y + d.y },
+          gridOrigin,
+        );
+        snapGuide = snapped;
+        const screenDelta = difference(
+          project(artworkToScreen, snapped),
+          project(artworkToScreen, anchor),
+        );
+        p = { x: origin.x + screenDelta.x, y: origin.y + screenDelta.y };
+      }
+      moved = true;
+      preview((root) => {
+        let changed = false;
+        for (const target of targets) {
+          changed =
+            translate(
+              root,
+              target.path,
+              difference(project(target.matrix, p), target.start),
+            ) || changed;
+        }
+        if (changed) regenerate(root, paths);
+      });
+    }
     begin(
       e,
       true,
       (event) => {
-        const delta = difference(client(event), origin);
-        if (Math.hypot(delta.x, delta.y) < 1) {
-          preview();
-          return;
-        }
-        if (event.shiftKey || constrain) {
-          const step = Math.PI / 4;
-          const angle = Math.round(Math.atan2(delta.y, delta.x) / step) * step;
-          const x = Math.cos(angle),
-            y = Math.sin(angle);
-          const length = delta.x * x + delta.y * y;
-          delta.x = length * x;
-          delta.y = length * y;
-        }
-        const p = { x: origin.x + delta.x, y: origin.y + delta.y };
-        moved = true;
-        preview((root) => {
-          for (const target of targets) {
-            const { x, y } = difference(
-              project(target.matrix, p),
-              target.start,
-            );
-            nodeAt(root, target.path)?.setAttribute(
-              "transform",
-              `translate(${rounded(x)} ${rounded(y)})${target.transform ? ` ${target.transform}` : ""}`,
-            );
-          }
-          regenerate(root, paths);
-        });
+        lastPointer = event;
+        move(event);
       },
       {
         paths,
+        modifiers: (event) => {
+          if (
+            anchor &&
+            (event.key === "Alt" || event.key === "Shift") &&
+            gesture?.token === session.draft?.token
+          )
+            move(lastPointer, event);
+        },
         done: () => {
           if (!moved) {
             if (onClick) onClick();
@@ -1196,7 +1488,30 @@
     );
   }
   function keyboard(e: KeyboardEvent) {
-    if (!e.defaultPrevented && e.key === "Escape" && cancel()) {
+    if (onPickArtwork) return;
+    if (
+      !e.defaultPrevented &&
+      !e.isComposing &&
+      e.key === "Escape" &&
+      (e.target === stage || tool !== "pen") &&
+      ((tool === "pen" && e.repeat) || cancel())
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    if (
+      e.target === stage &&
+      (!e.defaultPrevented || hostYieldedKey(e)) &&
+      !e.isComposing &&
+      !e.ctrlKey &&
+      !e.metaKey &&
+      !e.altKey &&
+      !e.shiftKey &&
+      tool === "pen" &&
+      e.key === "Enter"
+    ) {
+      if (!e.repeat) finishPen();
       e.preventDefault();
       e.stopPropagation();
       return;
@@ -1215,7 +1530,10 @@
       shift = e.shiftKey || constrain;
     let handled = true;
     if (e.code === "Space") space = true;
-    else if (["1", "2", "3", "4", "5"].includes(k)) {
+    else if (k === "p" && !shift) {
+      cancel();
+      tool = "pen";
+    } else if (["1", "2", "3", "4", "5"].includes(k)) {
       cancel();
       tool = (["select", "node", "hand", "rect", "ellipse"] as const)[
         Number(k) - 1
@@ -1240,7 +1558,7 @@
         arrowup: [0, -d],
         arrowdown: [0, d],
       };
-      handled = !!offsets[k] && nudgeNode(...offsets[k]);
+      handled = !!offsets[k] && nudge(...offsets[k]);
     }
     if (handled) {
       e.preventDefault();
@@ -1252,7 +1570,7 @@
 <svelte:window
   onblur={() => {
     space = false;
-    cancel();
+    finish(false);
   }}
   onkeyup={(e) => {
     if (e.code === "Space") space = false;
@@ -1268,13 +1586,16 @@
       : "containment"
     : undefined}
   class={{
-    grid,
+    grid: grid && !snapToGrid,
     panning,
+    "picking-artwork": !!onPickArtwork,
     hand:
       tool === "hand" ||
-      ((space || temporaryPan) && !selected.some((path) => path.length)),
+      ((space || temporaryPan) &&
+        (tool === "pen" || !selected.some((path) => path.length))),
     "moving-selection":
       tool !== "hand" &&
+      tool !== "pen" &&
       (space || temporaryPan) &&
       selected.some((path) => path.length),
   }}
@@ -1288,39 +1609,58 @@
   oncontextmenu={(event) => {
     if (!onContextTarget || event.defaultPrevented) return;
     event.preventDefault();
-    if (gesture) return;
+    if (gesture || onPickArtwork) return;
     const hit = artworkHit(
       graphic,
       client(event),
       tool === "node" || event.altKey,
     );
-    if (!hit) return;
+    if (!hit) {
+      // Handles can intercept a right-click on the selected shape.
+      if (
+        event.target instanceof Element &&
+        event.target.closest(".overlay") &&
+        selected.length === 1
+      )
+        onContextTarget(selected[0], stage, event);
+      return;
+    }
     const current = selected.find(
       (path) => path.length && prefix(path, hit.leaf),
     );
     const path = current ?? hit.path;
-    if (editable(graphic, path)) onContextTarget(path, stage, event);
+    if (editable(graphic, path)) {
+      const exactPath =
+        event.target instanceof SVGGeometryElement
+          ? exactHitPath(graphic, event.target)
+          : null;
+      onContextTarget(path, stage, event, exactPath ?? undefined);
+    }
   }}
   onpointermove={update}
   onpointerup={release}
   onpointercancel={lost}
   onlostpointercapture={lost}
-  ondblclick={insertAtPointer}
-  onkeydown={keyboard}
+  ondblclick={onPickArtwork ? undefined : insertAtPointer}
+  onkeydown={(event) => {
+    gesture?.modifiers?.(event);
+    keyboard(event);
+  }}
+  onkeyup={(event) => gesture?.modifiers?.(event)}
   onblur={(e) => {
     if (
       !(e.relatedTarget instanceof Node) ||
       !stage.contains(e.relatedTarget)
     ) {
       space = false;
-      cancel();
+      finish(false);
     }
   }}
 >
   <div
     class={["paper", { transparent: !artboard }]}
     style:left={`${centerX + pan.x}px`}
-    style:top={`${height / 2 + pan.y}px`}
+    style:top={`${centerY + pan.y}px`}
     style:width={`${artWidth * scale}px`}
     style:height={`${artHeight * scale}px`}
   >
@@ -1330,6 +1670,65 @@
       </div>{/if}
   </div>
   <svg class="overlay" bind:this={overlay} aria-hidden="true">
+    {#if penOverlay}
+      <path
+        d={curveText(penCurve)}
+        transform={penOverlay.transform}
+        vector-effect="non-scaling-stroke"
+      />
+      {#if penOverlay.tangent}
+        {const { a, b } = $derived(penOverlay.tangent)}
+        <line class="tangent pen-tangent" x1={a.x} y1={a.y} x2={b.x} y2={b.y} />
+        <circle class="pen-control" cx={a.x} cy={a.y} r="3" />
+        <circle class="pen-control" cx={b.x} cy={b.y} r="3" />
+      {/if}
+      {#each penOverlay.anchors as p, i (i)}
+        <circle
+          class={[
+            "pen-anchor",
+            { close: !i && penOverlay.anchors.length >= 2 },
+          ]}
+          cx={p.x}
+          cy={p.y}
+          r={i ? 3 : 6}
+        >
+          {#if !i && penOverlay.anchors.length >= 2}<title>
+              Click to close the path
+            </title>{/if}
+        </circle>
+      {/each}
+    {/if}
+    {#if gridMap && Math.min(Math.hypot(gridMap.a, gridMap.b), Math.hypot(gridMap.c, gridMap.d)) * gridStep >= 6}
+      <defs>
+        <pattern
+          id={gridId}
+          x={artX - gridStep / 2}
+          y={artY - gridStep / 2}
+          width={gridStep}
+          height={gridStep}
+          patternUnits="userSpaceOnUse"
+          patternTransform={`matrix(${[gridMap.a, gridMap.b, gridMap.c, gridMap.d, gridMap.e, gridMap.f].join(" ")})`}
+        >
+          <circle
+            class="snap-dot"
+            cx={gridStep / 2}
+            cy={gridStep / 2}
+            r={1.3 /
+              Math.max(
+                Math.hypot(gridMap.a, gridMap.b),
+                Math.hypot(gridMap.c, gridMap.d),
+              )}
+          />
+        </pattern>
+      </defs>
+      <rect {width} {height} fill={`url(#${gridId})`} stroke="none" />
+    {/if}
+    {#if guidePoint}
+      <path
+        class="snap-guide"
+        d={`M${guidePoint.x - 7} ${guidePoint.y}h14 M${guidePoint.x} ${guidePoint.y - 7}v14`}
+      />
+    {/if}
     {#if boxes}
       {#each boxes.outlines as outline (outline.path)}
         <polygon
@@ -1414,7 +1813,21 @@
       {/each}
     {/if}
   </svg>
-  {#if tool === "node" && nodeControls && !foreignDraft()}
+  {#if snapToGrid}
+    <span class="snap-indicator">Grid snap on · {gridStep} SVG units</span>
+  {/if}
+  {#if tool === "pen" && showPenHints && !onPickArtwork}
+    <div class="pen-hint" role="status">
+      {#if !pen}
+        Click for a corner · Drag for handles
+      {:else if pen.anchors.length < 2}
+        Add another anchor · Escape to cancel
+      {:else}
+        Click first anchor to close · Enter to finish open · Escape to cancel
+      {/if}
+    </div>
+  {/if}
+  {#if tool === "node" && nodeControls && !foreignDraft() && !onPickArtwork}
     <div
       class="node-tools"
       role="group"
@@ -1500,6 +1913,30 @@
   .selection {
     stroke-dasharray: 4 3;
   }
+  .snap-dot {
+    stroke: none;
+    fill: var(--canvas-accent);
+    opacity: 0.55;
+  }
+  .snap-guide {
+    stroke-width: 2;
+    filter: drop-shadow(0 0 2px #000);
+  }
+  .snap-indicator {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    border: 1px solid var(--canvas-accent);
+    border-radius: 5px;
+    padding: 3px 7px;
+    background: var(--vs-canvas-surface, #192222);
+    color: var(--canvas-accent);
+    font-size: 11px;
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 1;
+  }
   .selection.pending {
     stroke-width: 2;
     stroke-dasharray: none;
@@ -1531,6 +1968,36 @@
   [data-handle="anchor"].active {
     fill: var(--canvas-accent);
     stroke: #152022;
+  }
+  .pen-anchor {
+    fill: var(--vs-canvas-surface, #192222);
+  }
+  .pen-control,
+  .pen-anchor.close:hover {
+    fill: var(--canvas-accent);
+  }
+  .pen-anchor.close {
+    pointer-events: all;
+    cursor: pointer;
+  }
+  .pen-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: max-content;
+    max-width: calc(100% - 24px);
+    box-sizing: border-box;
+    padding: 5px 8px;
+    border: 1px solid #536764;
+    border-radius: 6px;
+    background: var(--vs-canvas-surface, #192222);
+    color: var(--vs-canvas-ink, #e7eeed);
+    font:
+      12px system-ui,
+      sans-serif;
+    text-align: center;
+    pointer-events: none;
   }
   .node-tools {
     position: absolute;
@@ -1602,7 +2069,12 @@
     cursor: grabbing;
   }
   [data-tool="rect"],
-  [data-tool="ellipse"] {
+  [data-tool="ellipse"],
+  [data-tool="pen"]:not(.hand):not(.panning) {
+    cursor: crosshair;
+  }
+  .picking-artwork:not(.panning),
+  .picking-artwork:not(.panning) :global(*) {
     cursor: crosshair;
   }
   .marquee {

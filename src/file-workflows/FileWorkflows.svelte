@@ -5,7 +5,14 @@
   import SvgPreflight from "./SvgPreflight.svelte";
   import type { DocumentSession } from "../document/session";
   import type { SnapshotSelection } from "../document/selection";
-  import { errorText, readSvgFile, svgAccept, svgCopy } from "./workflows";
+  import {
+    downloadProject,
+    errorText,
+    readProjectFile,
+    readSvgFile,
+    svgAccept,
+    svgCopy,
+  } from "./workflows";
   import type { FileChange, SvgCopy } from "./workflows";
 
   interface Props {
@@ -28,6 +35,9 @@
     showControls = true,
   }: Props = $props();
   let input: HTMLInputElement;
+  let projectInput: HTMLInputElement;
+  let projectDialog: HTMLDialogElement;
+  let projectMessage = $state("");
   let sizeDialog: ReturnType<typeof DocumentSize>;
   let preflightDialog: ReturnType<typeof SvgPreflight>;
   let laserPrep: ReturnType<typeof LaserPrep>;
@@ -58,6 +68,53 @@
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (file) void loadSvg(file);
+  }
+
+  export function openProjectDialog() {
+    importId++;
+    projectMessage = "";
+    projectDialog.showModal();
+  }
+
+  async function pickProject(
+    event: Event & { currentTarget: HTMLInputElement },
+  ) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (!file) return;
+    const id = ++importId;
+    const source = session.committed;
+    const current = () =>
+      id === importId && source === session.committed && projectDialog.open;
+    projectMessage = "Reading project…";
+    try {
+      const next = await readProjectFile(file);
+      if (!current()) return;
+      projectDialog.close();
+      onSession(next, "project");
+    } catch (error) {
+      if (current())
+        projectMessage = `Could not open project: ${errorText(error)}`;
+    }
+  }
+
+  function saveProject() {
+    try {
+      downloadProject(session);
+      projectMessage = "Requested project download.";
+    } catch (error) {
+      projectMessage = `Could not save project: ${errorText(error)}`;
+    }
+  }
+
+  /** Save without the dialog; the status line carries the result. */
+  export function saveProjectCopy() {
+    try {
+      downloadProject(session);
+      onStatus?.("Requested project download.", false);
+    } catch (error) {
+      onStatus?.(`Could not save project: ${errorText(error)}`, true);
+    }
   }
 
   export function dragOver(event: DragEvent) {
@@ -108,6 +165,38 @@
   <button type="button" onclick={exportSvg}>Export SVG copy</button>
 {/if}
 <div class="workflow-dialogs">
+  <dialog aria-label="Editable project" bind:this={projectDialog}>
+    <header>
+      <h2>Editable project</h2>
+      <button type="button" onclick={() => projectDialog.close()}>
+        Close project
+      </button>
+    </header>
+    <div class="workflow-body project-body">
+      <p>{session.committed.name}</p>
+      <p>
+        Save artwork and document palettes together. Export SVG copy separately
+        for plain artwork.
+      </p>
+      <div class="workflow-actions">
+        <button type="button" onclick={() => projectInput.click()}>
+          Open project
+        </button>
+        <button type="button" class="workflow-primary" onclick={saveProject}>
+          Save project
+        </button>
+      </div>
+      <input
+        type="file"
+        hidden
+        aria-label="Open project file"
+        accept=".pyrakmon.json,.json,application/json"
+        bind:this={projectInput}
+        onchange={pickProject}
+      />
+      {#if projectMessage}<p role="status">{projectMessage}</p>{/if}
+    </div>
+  </dialog>
   <DocumentSize bind:this={sizeDialog} {session} {onSession} {onStatus} />
   <SvgPreflight
     bind:this={preflightDialog}
@@ -131,7 +220,13 @@
 />
 
 <style>
+  .project-body {
+    display: grid;
+    gap: 12px;
+    overflow-wrap: anywhere;
+  }
   .workflow-dialogs :global(dialog) {
+    margin: auto;
     box-sizing: border-box;
     inline-size: min(var(--workflow-width, 34rem), calc(100% - 24px));
     max-block-size: calc(100dvh - 24px);

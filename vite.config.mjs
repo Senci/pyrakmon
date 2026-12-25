@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import { svgCore } from "./scripts/svg-core.mjs";
-import { hermesImports, verifyArtifact } from "./scripts/host-artifact.mjs";
+import {
+  hermesImports,
+  leavePrototypesAlone,
+  verifyArtifact,
+} from "./scripts/host-artifact.mjs";
 import { verifiedNotices } from "./scripts/cmyk/assemble.mjs";
 
 const notices = [
@@ -27,6 +31,7 @@ export default defineConfig(({ mode }) => {
     define: { "import.meta.env.PYRAKMON_CMYK": JSON.stringify(cmyk) },
     plugins: [
       svgCore(),
+      leavePrototypesAlone(),
       svelte({ emitCss: false }),
       verifyArtifact(hermes, "Pyrakmon"),
     ],

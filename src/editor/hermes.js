@@ -4,18 +4,35 @@ import {
   ROUTES_AREA,
   SIDEBAR_NAV_AREA,
   host,
+  useActiveComposerClaim,
 } from "@hermes/plugin-sdk";
 import { mountEditor } from "./mount.js";
 
-const id = "pyrakmon-svelte";
+const id = "pyrakmon";
 const label = "Pyrakmon";
 const path = `/${id}`;
 
+// In a split, Hermes claims printable keys for the chat unless this surface holds
+// the active-composer key. It then calls `focus` during the same keydown event.
+let yielded = false;
+
 function Host() {
   const ref = useRef(null);
+  useActiveComposerClaim(ref, {
+    target: id,
+    escape: true,
+    focus(typeChar) {
+      if (!ref.current?.contains(document.activeElement))
+        ref.current?.querySelector("[data-pyrakmon-canvas]")?.focus();
+      if (!typeChar) return;
+      yielded = true;
+      setTimeout(() => (yielded = false));
+    },
+  });
   useEffect(() => {
     const dispose = mountEditor(ref.current, {
-      hostReservedUndo: true,
+      hostReservedKeys: true,
+      hostYieldedKey: () => yielded,
       // Electron would silently refuse to close the whole window.
       confirmUnload: false,
     });
@@ -25,7 +42,6 @@ function Host() {
   }, []);
   return createElement("main", {
     ref,
-    "data-hermes-keyboard-surface": "",
     style: { height: "100%", minHeight: 0, overflow: "hidden" },
   });
 }

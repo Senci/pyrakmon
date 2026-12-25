@@ -4,6 +4,30 @@ export const hermesImports = [
   "@hermes/plugin-sdk",
 ];
 
+// Svelte seeds undefined caches on Element.prototype and Text.prototype to speed up
+// property lookups. The Hermes catalog bars prototype writes, and reads work without them.
+export function leavePrototypesAlone() {
+  let found = false;
+  return {
+    name: "leave-prototypes-alone",
+    transform: {
+      filter: { id: /svelte\/src\/internal\/client\/dom\/operations\.js$/ },
+      handler(code) {
+        const parts = code.split(
+          /if \(is_extensible\((?:element|text)_prototype\)\)/,
+        );
+        if (parts.length !== 3)
+          this.error("Svelte's prototype seeding changed; review this patch.");
+        found = true;
+        return { code: parts.join("if (false)"), map: null };
+      },
+    },
+    generateBundle() {
+      if (!found) this.error("Svelte's DOM operations were not transformed.");
+    },
+  };
+}
+
 export function verifyArtifact(hermes, title) {
   return {
     name: "verify-single-host-artifact",

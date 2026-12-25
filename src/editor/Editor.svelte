@@ -75,6 +75,7 @@
   import {
     arrows,
     guideGroups,
+    hostAlternatives,
     modLabel,
     objectCommands,
     shortcut,
@@ -84,12 +85,16 @@
 
   let {
     saveCopy = downloadSvgCopy,
-    hostReservedUndo = false,
+    hostReservedKeys = false,
+    hostYieldedKey = () => false,
     showCoasterGallery = false,
     confirmUnload = true,
   }: {
     saveCopy?: (copy: SvgCopy) => void;
-    hostReservedUndo?: boolean;
+    /** Hermes binds some chords itself; offer keys and menus it leaves alone. */
+    hostReservedKeys?: boolean;
+    /** The host prevented this keydown only to hand it to the editor. */
+    hostYieldedKey?: () => boolean;
     showCoasterGallery?: boolean;
     /** Ask before closing the page when edits could not be kept for next time. */
     confirmUnload?: boolean;
@@ -1054,8 +1059,9 @@
   }
   function keyDown(event: KeyboardEvent) {
     const target = event.target;
+    const yielded = hostYieldedKey();
     if (
-      event.defaultPrevented ||
+      (event.defaultPrevented && !yielded) ||
       event.isComposing ||
       !(target instanceof HTMLElement) ||
       target !== (app.getRootNode() as Document | ShadowRoot).activeElement
@@ -1102,7 +1108,7 @@
       return;
     }
     if (!prefs.shortcuts) return;
-    const command = shortcut(event, onStage);
+    const command = shortcut(event, onStage, yielded);
     if (onStage) readModifiers(event);
     const deleteKey = event.key === "Delete";
     const nodeDelete =
@@ -1632,11 +1638,7 @@
               <dt>{label}</dt>
               <dd>
                 <kbd>
-                  {hostReservedUndo && command === "undo"
-                    ? "Z"
-                    : hostReservedUndo && command === "redo"
-                      ? "Shift Z"
-                      : keys}
+                  {(hostReservedKeys && hostAlternatives[command]) || keys}
                 </kbd>
               </dd>
             </div>{/each}
@@ -1885,7 +1887,10 @@
             }}
           >
             {label}
-            {#if prefs.shortcuts}<kbd>{modLabel} {keys}</kbd>{/if}
+            {#if prefs.shortcuts && !(hostReservedKeys && hostAlternatives[command])}<kbd>
+                {modLabel}
+                {keys}
+              </kbd>{/if}
           </button>
           {#if reason && reason !== deleteRefusal && contextObjectEdits.findIndex((entry) => entry.reason === reason) === index}
             <small role="presentation">{reason}</small>

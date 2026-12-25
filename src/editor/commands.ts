@@ -132,10 +132,26 @@ function isMac() {
   return typeof navigator !== "undefined" && /^Mac/.test(navigator.platform);
 }
 
-export function shortcut(event: KeyboardEvent, stage: boolean) {
+// Hermes 1.1.1 runs its own action for these chords by default, wherever focus is.
+const menu = "Right-click";
+export const hostAlternatives: Partial<Record<Command, string>> = {
+  undo: "Z",
+  redo: "Shift Z",
+  group: menu,
+  duplicate: menu,
+  front: menu,
+  back: menu,
+  ...(isMac() && { forward: menu, backward: menu }),
+};
+
+export function shortcut(
+  event: KeyboardEvent,
+  stage: boolean,
+  yielded = false,
+) {
   const target = event.target instanceof Element ? event.target : null;
   if (
-    event.defaultPrevented ||
+    (event.defaultPrevented && !yielded) ||
     event.isComposing ||
     event.altKey ||
     target?.closest(

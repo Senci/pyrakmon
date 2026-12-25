@@ -54,7 +54,7 @@ Hermes keeps some key combinations for itself. Unless you rebind them in Hermes,
 - **Browser storage:** preferences, colors, swatches and your last artwork, in the app's `localStorage` under `pyrakmon.*`. Removing the plugin does not delete them. To stop keeping artwork, turn off **Settings → Reopen last artwork on start**.
 - **Shell, credentials, agent:** none. The Python half registers no tools or hooks.
 
-It uses only the public plugin SDK. The bundle contains Little CMS as embedded WebAssembly, used for optional CMYK display conversion.
+It uses only the public plugin SDK. `desktop/plugin.js` is readable, built from the source in this repository, and contains no WebAssembly or other compiled code. The optional CMYK build described in the project docs is not part of this plugin.
 
 ## Limits
 

@@ -94,7 +94,8 @@ try {
   await send("Emulation.setFocusEmulationEnabled", { enabled: true });
   async function click(expression) {
     const info = await run(
-      `(()=>{const n=${expression};if(!n)return null;n.scrollIntoView({block:'nearest'});const r=n.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;return [x,y,n.contains(document.elementFromPoint(x,y)),n.disabled]})()`,
+      // Panels resize over several frames on a busy machine; aim at a still target.
+      `(async()=>{const end=performance.now()+3000;for(let last,info=null;;last=String(info)){const n=${expression};if(n){n.scrollIntoView({block:'nearest'});const r=n.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2;info=[x,y,n.contains(document.elementFromPoint(x,y)),n.disabled]}if((info?.[2]&&!info[3]&&last===String(info))||performance.now()>end)return info;await new Promise(requestAnimationFrame)}})()`,
     );
     assert.ok(
       info?.[2] && !info[3],
@@ -193,19 +194,22 @@ try {
     deviceScaleFactor: 1,
     mobile: false,
   });
-  await send("Page.navigate", { url: target });
-  await waitFor(() => run(`!!${selector(canvas)}`), "production editor mounts");
+  /** `Page.navigate` and `Page.reload` answer while the old document is still live. */
+  async function loadEditor() {
+    await run("window.beforeReload=true");
+    await send("Page.navigate", { url: target });
+    await waitFor(
+      () =>
+        run(`!window.beforeReload&&!!${selector(canvas)}`).catch(() => false),
+      "production editor mounts",
+    );
+    if (await run(`!!${button("Close guide")}`))
+      await click(button("Close guide"));
+  }
+  await loadEditor();
   // These flows reload to get the untouched starter; svelte-recovery.mjs covers reopening.
-  await run(
-    `localStorage.setItem('pyrakmon.editor.v1','{"recover":false}');window.beforeReload=true`,
-  );
-  await send("Page.reload");
-  await waitFor(
-    () => run(`!window.beforeReload&&!!${selector(canvas)}`),
-    "editor without recovery",
-  );
-  if (await run(`!!${button("Close guide")}`))
-    await click(button("Close guide"));
+  await run(`localStorage.setItem('pyrakmon.editor.v1','{"recover":false}')`);
+  await loadEditor();
   await open(file);
   await click(selector('.layers [title="proof"]'));
   await click(button("Color & Swatches"));
@@ -330,10 +334,7 @@ try {
     "invalid palette rejected",
   );
   await click(button("Delete Purple"));
-  await send("Page.reload");
-  await waitFor(() => run(`!!${button("Color & Swatches")}`), "editor reloads");
-  if (await run(`!!${button("Close guide")}`))
-    await click(button("Close guide"));
+  await loadEditor();
   await open(file);
   await click(selector('.layers [title="proof"]'));
   await click(button("Color & Swatches"));
@@ -367,13 +368,7 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await send("Page.navigate", { url: target });
-    await waitFor(
-      () => run(`!!${button("Editable project")}`),
-      "project controls",
-    );
-    if (await run(`!!${button("Close guide")}`))
-      await click(button("Close guide"));
+    await loadEditor();
     await open(file);
     if (await run(`!!${button("Open right sidebar")}`))
       await click(button("Open right sidebar"));
@@ -625,10 +620,7 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await send("Page.navigate", { url: target });
-    await waitFor(() => run(`!!${selector(canvas)}`), "11C editor mounts");
-    if (await run(`!!${button("Close guide")}`))
-      await click(button("Close guide"));
+    await loadEditor();
     const stem = `derived-${width}`;
     const source = join(dir, `${stem}.svg`);
     await writeFile(
@@ -730,10 +722,7 @@ try {
     assert.equal(await attr("stroke-opacity"), "0");
     await click(button("None"));
     assert.deepEqual(await storedRecent(), recent);
-    await send("Page.reload");
-    await waitFor(() => run(`!!${selector(canvas)}`), "11C editor reloads");
-    if (await run(`!!${button("Close guide")}`))
-      await click(button("Close guide"));
+    await loadEditor();
     await open(source);
     if (await run(`!!${button("Open left sidebar")}`))
       await click(button("Open left sidebar"));
@@ -842,10 +831,7 @@ try {
         'stroke-width="2" fill-opacity="0.42" stroke-opacity="0.21"',
       ),
     );
-    await send("Page.navigate", { url: target });
-    await waitFor(() => run(`!!${selector(canvas)}`), "Lab editor mounts");
-    if (await run(`!!${button("Close guide")}`))
-      await click(button("Close guide"));
+    await loadEditor();
     await open(labFile);
     await click(button("Export SVG copy"));
     const initial = await downloaded(`${stem}-edited.svg`);
@@ -1019,13 +1005,7 @@ try {
       deviceScaleFactor: 1,
       mobile: false,
     });
-    await send("Page.navigate", { url: target });
-    await waitFor(
-      () => run(`!!${selector(canvas)}`),
-      "eyedropper editor mounts",
-    );
-    if (await run(`!!${button("Close guide")}`))
-      await click(button("Close guide"));
+    await loadEditor();
     const stem = `eyedropper-${width}`;
     const source = join(dir, `${stem}.svg`);
     const art = `<svg xmlns="http://www.w3.org/2000/svg" width="84mm" height="6cm" viewBox="-20 10 140 100">
@@ -1060,6 +1040,17 @@ try {
     const pick = async () => {
       await click(pickButton);
       await focus(selector(canvas));
+      // Arming closes a compact Inspector; aim only after the artboard stops moving.
+      await run(`(async () => {
+        const place = () => { const m = ${selector(artwork)}.getScreenCTM(); return [m.a, m.e, m.f, innerWidth].join(); };
+        const frame = () => new Promise(requestAnimationFrame);
+        for (let last, still = 0; still < 4; ) {
+          await frame();
+          const now = place();
+          still = now === last ? still + 1 : 0;
+          last = now;
+        }
+      })()`);
     };
     const at = (x, y) =>
       run(`(() => {
@@ -1295,10 +1286,7 @@ try {
       mobile: false,
     });
     async function start() {
-      await send("Page.navigate", { url: target });
-      await waitFor(() => run(`!!${selector(canvas)}`), "ASE editor mounts");
-      if (await run(`!!${button("Close guide")}`))
-        await click(button("Close guide"));
+      await loadEditor();
       await open(drawing);
       await showColor();
     }

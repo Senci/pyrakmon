@@ -247,11 +247,10 @@ try {
     );
     const openRight = button("Open right sidebar");
     if (await run(`!!${query(openRight)}`)) await click(openRight);
-    await click(".precision summary");
-    const snap = '.precision input[type="checkbox"]';
+    const snap = button("Snap moves to grid");
     assert.equal(
-      await run(`${query(snap)}.checked`),
-      false,
+      await run(`${query(snap)}.getAttribute("aria-pressed")`),
+      "false",
       "grid snap is opt-in",
     );
     await click(button("Align top"));

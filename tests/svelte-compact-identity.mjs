@@ -231,7 +231,7 @@ try {
         } = await send("Accessibility.getPartialAXTree", { nodeId });
         assert.equal(accessible.name.value, filename);
         assert.equal(accessible.role.value, "DisclosureTriangle");
-        await run(`${query(button("Zoom out"))}.focus()`);
+        await run(`${query(button("Snap moves to grid"))}.focus()`);
         await key("Tab", "Tab", 9, 8);
         assert.ok(
           await run(

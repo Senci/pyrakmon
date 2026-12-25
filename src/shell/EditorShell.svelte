@@ -18,6 +18,7 @@
     shortcuts = true,
     leftWidth = $bindable(0),
     rightWidth = $bindable(0),
+    chromeHeight = $bindable(0),
     title = "Vector editor",
   }: {
     children: Snippet;
@@ -36,6 +37,8 @@
     shortcuts?: boolean;
     leftWidth?: number;
     rightWidth?: number;
+    /** Space the floating toolbar covers at the top of the canvas. */
+    chromeHeight?: number;
     title?: string;
   } = $props();
   let guideOpen = $state(false);
@@ -43,6 +46,9 @@
   let openerFocus: HTMLElement | null = null;
   let shell: HTMLDivElement;
   let toolbarHeight = $state(52);
+  $effect(() => {
+    chromeHeight = toolbarHeight + 16;
+  });
   let quick = $state<HTMLButtonElement>();
   let leftEdge = $state<HTMLButtonElement>();
   let rightEdge = $state<HTMLButtonElement>();

@@ -100,6 +100,7 @@
     artboard?: boolean;
     leftInset?: number;
     rightInset?: number;
+    topInset?: number;
     zoom?: number;
     nodeControls?: boolean;
     repeatGhosts?: readonly ElementPath[];
@@ -125,6 +126,7 @@
     artboard = true,
     leftInset = 0,
     rightInset = 0,
+    topInset = 0,
     zoom = $bindable(1),
     nodeControls = true,
     repeatGhosts = [],
@@ -257,6 +259,7 @@
   const gutterLeft = $derived(width >= 650 ? leftInset : 0);
   const gutterRight = $derived(width >= 650 ? rightInset : 0);
   const centerX = $derived((width + gutterLeft - gutterRight) / 2);
+  const centerY = $derived((height + topInset) / 2);
   const visible = $derived(visibleDocument(session));
   const measureRepeat = $derived(foreignDraft() && repeatGhosts.length > 0);
   const art = $derived(readSnapshot(visible));
@@ -264,7 +267,7 @@
   const scale = $derived(
     Math.min(
       Math.max(1, width - gutterLeft - gutterRight - 72) / artWidth,
-      Math.max(1, height - 72) / artHeight,
+      Math.max(1, height - topInset - 72) / artHeight,
     ) * zoom,
   );
   const remembered = new WeakMap<DocumentSnapshot, SnapshotSelection>();
@@ -313,7 +316,7 @@
   $effect(() => {
     if (!graphic || !overlay) return;
     // Viewport and visible geometry can change without altering selection paths.
-    void [visible, scale, pan, centerX, width, height];
+    void [visible, scale, pan, centerX, centerY, width, height];
     const m = inverse(overlay);
     const artworkMatrix = snapToGrid && graphic.getScreenCTM();
     gridMap = m && artworkMatrix ? m.multiply(artworkMatrix) : null;
@@ -435,11 +438,11 @@
   export function zoomBy(factor: number, anchor?: Point) {
     if (gesture || !Number.isFinite(factor) || factor <= 0) return;
     const next = Math.min(20, Math.max(0.05, zoom * factor));
-    const center = anchor ? stagePoint(anchor) : { x: centerX, y: height / 2 };
+    const center = anchor ? stagePoint(anchor) : { x: centerX, y: centerY };
     const ratio = next / zoom;
     pan = {
       x: (pan.x + centerX - center.x) * ratio + center.x - centerX,
-      y: (pan.y + height / 2 - center.y) * ratio + center.y - height / 2,
+      y: (pan.y + centerY - center.y) * ratio + center.y - centerY,
     };
     zoom = next;
   }
@@ -1654,7 +1657,7 @@
   <div
     class={["paper", { transparent: !artboard }]}
     style:left={`${centerX + pan.x}px`}
-    style:top={`${height / 2 + pan.y}px`}
+    style:top={`${centerY + pan.y}px`}
     style:width={`${artWidth * scale}px`}
     style:height={`${artHeight * scale}px`}
   >

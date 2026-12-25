@@ -36,6 +36,7 @@
     selectionKey,
     fill,
     stroke,
+    canSwap = true,
     onPaint,
     lastCmyk = $bindable(null),
     onPickArtwork,
@@ -55,6 +56,7 @@
     selectionKey: string;
     fill: Paint;
     stroke: Paint;
+    canSwap?: boolean;
     onPaint: (values: readonly (readonly [string, string])[]) => boolean;
     lastCmyk?: Conversion | null;
     onPickArtwork?: (pick: ArtworkPaintPick) => void;
@@ -480,7 +482,7 @@
       >
         Stroke
       </button>
-      <button type="button" onclick={swap}>Swap</button>
+      <button type="button" disabled={!canSwap} onclick={swap}>Swap</button>
       <button
         type="button"
         aria-pressed={current.value.trim().toLowerCase() === "none"}

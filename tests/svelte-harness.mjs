@@ -81,6 +81,11 @@ export async function withChromium(test) {
       pending.get(reply.id)?.(reply);
       pending.delete(reply.id);
     });
+    socket.addEventListener("close", () => {
+      for (const ok of pending.values())
+        ok({ error: { message: "Chromium closed the debug connection" } });
+      pending.clear();
+    });
     async function send(method, params = {}) {
       const reply = await new Promise((ok) => {
         pending.set(++id, ok);
@@ -121,7 +126,9 @@ export async function withChromium(test) {
       };
       for (let i = 0; i <= hold; i++)
         await send("Input.dispatchKeyEvent", {
-          type: "rawKeyDown",
+          ...(name === "Enter"
+            ? { type: "keyDown", text: "\r" }
+            : { type: "rawKeyDown" }),
           autoRepeat: i > 0,
           commands,
           ...params,

@@ -134,23 +134,24 @@
   let tool = $state<Tool>("select");
   let snapToGrid = $state(false);
   const alignActions = [
-    ["left", "Align left", "Left"],
-    ["center", "Align horizontal centers", "Center X"],
-    ["right", "Align right", "Right"],
-    ["top", "Align top", "Top"],
-    ["middle", "Align vertical centers", "Center Y"],
-    ["bottom", "Align bottom", "Bottom"],
+    ["left", "Align left", "align-start-vertical"],
+    ["center", "Align horizontal centers", "align-center-vertical"],
+    ["right", "Align right", "align-end-vertical"],
+    ["top", "Align top", "align-start-horizontal"],
+    ["middle", "Align vertical centers", "align-center-horizontal"],
+    ["bottom", "Align bottom", "align-end-horizontal"],
   ] as const;
   const gapActions = [
-    ["horizontal", "Distribute horizontally", "Horizontal"],
-    ["vertical", "Distribute vertically", "Vertical"],
+    ["horizontal", "Distribute horizontally", "align-horizontal-space-between"],
+    ["vertical", "Distribute vertically", "align-vertical-space-between"],
   ] as const;
   let panel = $state<InspectorPanel>("style");
   let leftOpen = $state(true),
     rightOpen = $state(true);
   let compact = $state(false);
   let leftWidth = $state(0),
-    rightWidth = $state(0);
+    rightWidth = $state(0),
+    chromeHeight = $state(0);
   let canvas: ReturnType<typeof Canvas>;
   let shell: ReturnType<typeof EditorShell>;
   let inspector: ReturnType<typeof Inspector>;
@@ -321,12 +322,17 @@
       ? booleanFeedback.message
       : "",
   );
-  const showBoolean = $derived(
-    rightOpen &&
-      (paths.length > 1 ||
-        (paths.length === 1 && nodeAt(root, paths[0])?.localName === "g") ||
-        !!booleanMessage),
-  );
+  const multiple = $derived(paths.length > 1);
+  /** One ordinary group can combine its children; linked artwork never can. */
+  const showBoolean = $derived.by(() => {
+    const node = paths.length === 1 ? nodeAt(root, paths[0]) : null;
+    return (
+      !!booleanMessage ||
+      (node?.localName === "g" &&
+        !node.closest(linkedArtwork) &&
+        !node.querySelector(linkedArtwork))
+    );
+  });
   const booleanEligibility = $derived(inspectBooleanSelection(root, paths));
   const layers = $derived.by(() => {
     const typeIcons = {
@@ -1322,6 +1328,19 @@
     }
   }}
 >
+  {#snippet booleans()}
+    <section class="tool-section" aria-label="Boolean geometry">
+      <h3>Combine shapes</h3>
+      <BooleanControls
+        selectionCount={booleanEligibility.count}
+        disabledReason={session.draft
+          ? "Finish or cancel the current edit first."
+          : booleanEligibility.reason}
+        message={booleanMessage}
+        onoperation={runBoolean}
+      />
+    </section>
+  {/snippet}
   <EditorShell
     bind:this={shell}
     title="Pyrakmon"
@@ -1334,6 +1353,7 @@
     bind:compact
     bind:leftWidth
     bind:rightWidth
+    bind:chromeHeight
     {focusCanvas}
   >
     {#snippet toolbar()}
@@ -1379,7 +1399,7 @@
           disabled={!!deleteRefusal}
           onclick={deleteSelection}
         >
-          <Icon name="point-off" />
+          <Icon name="trash-2" />
         </button>
         <button
           aria-label="Repeat panel"
@@ -1388,7 +1408,7 @@
           onclick={() =>
             showPanel(rightOpen && panel === "repeat" ? "style" : "repeat")}
         >
-          <Icon name="copy" />
+          <Icon name="repeat-2" />
         </button>
         <span class="sample-menu" bind:this={samplesMenu}>
           <button
@@ -1427,14 +1447,14 @@
           title="Open or save editable project"
           onclick={() => files.openProjectDialog()}
         >
-          <Icon name="file" />
+          <Icon name="save" />
         </button>
         <button
           aria-label="Document size"
           title="Document size (D)"
           onclick={openSize}
         >
-          <Icon name="scan-line" />
+          <Icon name="ruler-dimension-line" />
         </button>
         <button
           aria-label="Laser Prep"
@@ -1548,78 +1568,35 @@
       </section>
     {/snippet}
     {#snippet right()}
-      <details class="precision">
-        <summary>Precision layout</summary>
-        <small>
-          Align to the combined selection bounds, using SVG geometry boxes
-          projected into document axes (no stroke or effects).
-        </small>
-        <div class="precision-buttons align" role="group" aria-label="Align">
-          {#each alignActions as [operation, label, text] (operation)}
-            <button
-              type="button"
-              aria-label={label}
-              title={label}
-              disabled={paths.length < 2 || !!session.draft}
-              onclick={() => arrange(operation, label)}
-            >
-              {text}
-            </button>
-          {/each}
-        </div>
-        <small>
-          Distribute three or more objects with equal gaps. The outer objects
-          stay put.
-        </small>
-        <div class="precision-buttons" role="group" aria-label="Distribute">
-          {#each gapActions as [operation, label, text] (operation)}
-            <button
-              type="button"
-              aria-label={label}
-              title={label}
-              disabled={paths.length < 3 || !!session.draft}
-              onclick={() => arrange(operation, label)}
-            >
-              {text}
-            </button>
-          {/each}
-        </div>
-        <label>
-          <input type="checkbox" bind:checked={snapToGrid} /> Snap moves to grid
-        </label>
-        <small>
-          Snaps the selection’s top-left bounds corner to the nearest {gridStep} SVG
-          user units from the viewBox origin. Hold Alt during a drag to bypass; Shift
-          keeps angle constraint instead.
-        </small>
-      </details>
-      {#if paths.some((path) => path.length)}
-        <section class="stroke-panel" aria-label="Stroke geometry">
-          <button
-            aria-label="Expand Stroke"
-            title="Turn solid strokes on straight paths, circles and supported circular arcs into filled outlines"
-            onclick={expandStroke}
-          >
-            Expand Stroke
-          </button>
+      {#if multiple}
+        <section class="tool-section" aria-label="Arrange">
+          <h3>{paths.length} objects selected</h3>
+          <div class="arrange">
+            {#each alignActions as [operation, label, icon] (operation)}
+              <button
+                type="button"
+                aria-label={label}
+                title={label}
+                disabled={!!session.draft}
+                onclick={() => arrange(operation, label)}
+              >
+                <Icon name={icon} size={17} />
+              </button>
+            {/each}
+            {#each gapActions as [operation, label, icon] (operation)}
+              <button
+                type="button"
+                aria-label={label}
+                title={`${label} with equal gaps (three or more objects)`}
+                disabled={paths.length < 3 || !!session.draft}
+                onclick={() => arrange(operation, label)}
+              >
+                <Icon name={icon} size={17} />
+              </button>
+            {/each}
+          </div>
         </section>
-      {/if}
-      {#if showBoolean}
-        <section class="boolean-panel" aria-label="Boolean geometry">
-          <h3>Boolean fill</h3>
-          <small>
-            Combine closed shapes, including shapes inside groups. Outlines use
-            the enclosed area, not the stroke width.
-          </small>
-          <BooleanControls
-            selectionCount={booleanEligibility.count}
-            disabledReason={session.draft
-              ? "Finish or cancel the current edit first."
-              : booleanEligibility.reason}
-            message={booleanMessage}
-            onoperation={runBoolean}
-          />
-        </section>
+        {@render booleans()}
       {/if}
       <Inspector
         bind:this={inspector}
@@ -1633,6 +1610,19 @@
         onPickArtwork={startArtworkPick}
         onUpdate={updateInspector}
       />
+      {#if !multiple && showBoolean}{@render booleans()}{/if}
+      {#if panel === "style" && paths.some((path) => path.length)}
+        <section class="tool-section" aria-label="Stroke geometry">
+          <button
+            type="button"
+            aria-label="Expand Stroke"
+            title="Turn solid strokes on straight paths, circles and supported circular arcs into filled outlines"
+            onclick={expandStroke}
+          >
+            Expand Stroke
+          </button>
+        </section>
+      {/if}
     {/snippet}
     {#snippet guideContent()}
       {#each guideGroups as { group, entries } (group)}
@@ -1668,6 +1658,14 @@
           {gestureHint}
         </span>{/if}
       <div class="zoom-controls">
+        <button
+          aria-label="Snap moves to grid"
+          aria-pressed={snapToGrid}
+          title={`Snap moves to the ${gridStep}-unit grid (hold Alt to bypass)`}
+          onclick={() => (snapToGrid = !snapToGrid)}
+        >
+          <Icon name="magnet" size={14} />
+        </button>
         <button aria-label="Zoom out" onclick={() => canvas.zoomBy(1 / 1.2)}>
           <Icon name="minus" size={14} />
         </button>
@@ -1702,6 +1700,7 @@
         artboard={prefs.artboard}
         leftInset={!compact && leftOpen ? leftWidth : 0}
         rightInset={!compact && rightOpen ? rightWidth : 0}
+        topInset={compact ? 0 : chromeHeight}
         repeatGhosts={ghosts}
         temporaryPan={space}
         constrain={shift}
@@ -2001,72 +2000,60 @@
   .context-menu button:not(:disabled):hover {
     background: #ffffff18;
   }
-  .stroke-panel {
-    padding: 8px 10px;
-  }
-  .boolean-panel {
+  .tool-section {
     display: grid;
-    gap: 6px;
-    padding-block-end: 10px;
-    margin-block-end: 10px;
-    border-block-end: 1px solid #ffffff24;
+    gap: 7px;
+    padding-block: 12px;
+    border-block-start: 1px solid #ffffff24;
   }
-  .boolean-panel h3 {
+  :global(.inspector) + .tool-section {
+    margin-block-start: 12px;
+  }
+  .tool-section:first-child {
+    padding-block-start: 0;
+    border-block-start: 0;
+  }
+  .tool-section h3 {
     margin: 0;
     font-size: inherit;
   }
-  .boolean-panel :global(small) {
+  .tool-section :global(small) {
     color: var(--vs-muted);
   }
-  .boolean-panel :global(button) {
-    padding: 3px 6px;
-    min-height: 28px;
-    border: 1px solid #ffffff24;
-    border-radius: 5px;
-  }
-  .boolean-panel :global(p:empty) {
+  .tool-section :global(p:empty) {
     display: none;
   }
-  .precision {
-    padding-block-end: 10px;
-    margin-block-end: 10px;
-    border-block-end: 1px solid #ffffff24;
-  }
-  .precision summary {
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .precision small,
-  .precision label {
-    display: block;
-    margin-top: 6px;
-  }
-  .precision small {
-    color: var(--vs-muted);
-  }
-  .precision-buttons {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
-    margin-top: 5px;
-  }
-  .precision-buttons.align {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .precision-buttons button {
+  .tool-section button {
     min-height: 28px;
     padding: 3px;
     border: 1px solid #ffffff24;
     border-radius: 5px;
     background: #ffffff08;
     color: inherit;
+    font: inherit;
+    cursor: pointer;
   }
-  .precision-buttons button:enabled:hover {
+  .tool-section button:enabled:hover {
     border-color: var(--vs-accent);
     color: var(--vs-accent);
   }
-  .precision-buttons button:disabled {
-    opacity: 0.5;
+  .tool-section button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .arrange {
+    display: grid;
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .arrange button {
+    display: grid;
+    place-items: center;
+    padding: 0;
+  }
+  .zoom-controls button[aria-pressed="true"] {
+    color: var(--vs-accent);
+    box-shadow: inset 0 0 0 1px var(--vs-accent);
   }
   .tool-group {
     display: flex;
@@ -2200,6 +2187,11 @@
   .dimensions {
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  @container (width < 560px) {
+    .document + .hints {
+      display: none;
+    }
   }
   .hints {
     white-space: nowrap;

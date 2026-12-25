@@ -1,7 +1,6 @@
 import type { ElementPath } from "../document/selection";
-import { bindingAttrs, unlinkChangedPaint } from "../swatches/global";
+import { unlinkChangedPaint } from "../swatches/global";
 import {
-  editSVG,
   exportSVG,
   nodeAt,
   parseSVG,
@@ -79,35 +78,40 @@ export function inheritedStroke(node: SVGElement) {
   return { width: Number.isFinite(number) ? Math.max(0, number) : 1, unit };
 }
 
+/** Set the same attributes on each path, or throw without changing anything. */
 export function changeProperties(
   root: SVGSVGElement,
-  path: ElementPath,
-  fields: Iterable<readonly [string, string]>,
+  paths: readonly ElementPath[],
+  fields: readonly (readonly [string, string])[],
 ) {
-  const node = nodeAt(root, path);
-  if (!node || isLocked(root, path))
-    throw Error("Generated copy: edit the linked seed instead.");
-  let next = root;
-  for (const [key, value] of fields) {
-    if (value !== (node.getAttribute(key) ?? ""))
-      next = editSVG(next, path, key, value);
-    const target =
-      key === "fill" || key === "fill-opacity"
-        ? "fill"
-        : key === "stroke" || key === "stroke-opacity"
-          ? "stroke"
-          : null;
-    if (target && node.hasAttribute(bindingAttrs[target])) {
-      if (next === root) next = root.cloneNode(true) as SVGSVGElement;
-      unlinkChangedPaint(nodeAt(next, path)!, key);
+  const next = root.cloneNode(true) as SVGSVGElement;
+  const patterns = new Map<string, NonNullable<ReturnType<typeof patternAt>>>();
+  let changed = false;
+  for (const path of paths) {
+    const node = nodeAt(next, path);
+    if (!node || isLocked(root, path))
+      throw Error("Generated copy: edit the linked seed instead.");
+    let touched = false;
+    for (const [key, value] of fields) {
+      if (value !== (node.getAttribute(key) ?? "")) {
+        if (value.trim()) node.setAttribute(key, value);
+        else node.removeAttribute(key);
+        touched = true;
+      }
+      const before = node.attributes.length;
+      unlinkChangedPaint(node, key);
+      touched ||= node.attributes.length !== before;
     }
-  }
-  if (next !== root) {
+    if (!touched) continue;
+    changed = true;
     const linked = patternAt(next, path);
     if (linked && path.length >= linked.seed.length)
-      refreshMandala(next, linked.group, linked.options);
-    // Validate the edited SVG without losing the private linking metadata.
-    parseSVG(exportSVG(next));
+      patterns.set(linked.group.join("."), linked);
   }
+  if (!changed) return root;
+  for (const { group, options } of patterns.values())
+    refreshMandala(next, group, options);
+  // Validate the edited SVG without losing the private linking metadata.
+  parseSVG(exportSVG(next));
   return next;
 }

@@ -9,6 +9,89 @@ export type Shape = readonly [
 
 export const icons = {
   ...editingIcons,
+  "trash-2": [
+    [
+      "path",
+      {
+        d: "M10 11v6m4-6v6m5-11v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2",
+      },
+    ],
+  ],
+  "align-start-vertical": [
+    ["rect", { width: "9", height: "6", x: "6", y: "14", rx: "2" }],
+    ["rect", { width: "16", height: "6", x: "6", y: "4", rx: "2" }],
+    ["path", { d: "M2 2v20" }],
+  ],
+  "align-center-vertical": [
+    [
+      "path",
+      {
+        d: "M12 2v20M8 10H4a2 2 0 0 1-2-2V6c0-1.1.9-2 2-2h4m8 6h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-4M8 20H7a2 2 0 0 1-2-2v-2c0-1.1.9-2 2-2h1m8 0h1a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2h-1",
+      },
+    ],
+  ],
+  "align-end-vertical": [
+    ["rect", { width: "16", height: "6", x: "2", y: "4", rx: "2" }],
+    ["rect", { width: "9", height: "6", x: "9", y: "14", rx: "2" }],
+    ["path", { d: "M22 22V2" }],
+  ],
+  "align-start-horizontal": [
+    ["rect", { width: "6", height: "16", x: "4", y: "6", rx: "2" }],
+    ["rect", { width: "6", height: "9", x: "14", y: "6", rx: "2" }],
+    ["path", { d: "M22 2H2" }],
+  ],
+  "align-center-horizontal": [
+    [
+      "path",
+      {
+        d: "M2 12h20m-12 4v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-4m6-8V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v4m16 8v1a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1m0-8V7c0-1.1.9-2 2-2h2a2 2 0 0 1 2 2v1",
+      },
+    ],
+  ],
+  "align-end-horizontal": [
+    ["rect", { width: "6", height: "16", x: "4", y: "2", rx: "2" }],
+    ["rect", { width: "6", height: "9", x: "14", y: "9", rx: "2" }],
+    ["path", { d: "M22 22H2" }],
+  ],
+  "align-horizontal-space-between": [
+    ["rect", { width: "6", height: "14", x: "3", y: "5", rx: "2" }],
+    ["rect", { width: "6", height: "10", x: "15", y: "7", rx: "2" }],
+    ["path", { d: "M3 2v20M21 2v20" }],
+  ],
+  "align-vertical-space-between": [
+    ["rect", { width: "14", height: "6", x: "5", y: "15", rx: "2" }],
+    ["rect", { width: "10", height: "6", x: "7", y: "3", rx: "2" }],
+    ["path", { d: "M2 21h20M2 3h20" }],
+  ],
+  save: [
+    [
+      "path",
+      {
+        d: "M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
+      },
+    ],
+    [
+      "path",
+      { d: "M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7M7 3v4a1 1 0 0 0 1 1h7" },
+    ],
+  ],
+  "repeat-2": [
+    ["path", { d: "m2 9l3-3l3 3" }],
+    ["path", { d: "M13 18H7a2 2 0 0 1-2-2V6m17 9l-3 3l-3-3" }],
+    ["path", { d: "M11 6h6a2 2 0 0 1 2 2v10" }],
+  ],
+  "ruler-dimension-line": [
+    ["path", { d: "M10 15v-3m4 3v-3m4 3v-3M2 8V4m20 2H2m20 2V4M6 15v-3" }],
+    ["rect", { width: "20", height: "8", x: "2", y: "12", rx: "2" }],
+  ],
+  magnet: [
+    [
+      "path",
+      {
+        d: "m12 15l4 4M2.352 10.648a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.029-6.029a1 1 0 1 1 3 3l-6.029 6.029a1.205 1.205 0 0 0 0 1.704l2.296 2.296a1.205 1.205 0 0 0 1.704 0l6.365-6.367A1 1 0 0 0 8.716 4.282zM5 8l4 4",
+      },
+    ],
+  ],
   "mouse-pointer-2": [
     [
       "path",

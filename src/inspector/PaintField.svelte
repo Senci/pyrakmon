@@ -1,12 +1,18 @@
 <script lang="ts">
+  import type { PaintTarget } from "../swatches/paint";
   import { exactPropertyKey } from "./properties";
   let {
+    target,
     initial,
+    mixed = false,
     disabled,
     commit,
     preview,
   }: {
+    target: PaintTarget;
     initial: string;
+    /** The selected objects differ; `initial` is empty. */
+    mixed?: boolean;
     disabled: boolean;
     commit: (value: string) => boolean;
     preview?: (value: string) => void;
@@ -28,29 +34,34 @@
       : "#000000";
   }
   const color = $derived(swatch(initial));
+  const title = $derived(target === "fill" ? "Fill" : "Stroke");
+  /** An untouched mixed field has no value to apply. */
+  function commitText(value: string) {
+    return mixed && !value.trim() ? true : commit(value);
+  }
 </script>
 
 <fieldset {disabled}>
-  <legend>Fill</legend>
+  <legend>{title}</legend>
   <div class="paint">
     <input
       type="color"
-      aria-label="Pick fill color"
+      aria-label={`Pick ${target} color`}
       value={color}
       oninput={(event) => preview?.(event.currentTarget.value)}
       onchange={(event) => commit(event.currentTarget.value)}
     />
     <input
       type="text"
-      name="fill"
-      aria-label="fill"
-      placeholder="Inherited"
+      name={target}
+      aria-label={target}
+      placeholder={mixed ? "Mixed" : "Inherited"}
       value={initial}
       onchange={(event) => {
         const input = event.currentTarget;
-        if (!commit(input.value)) input.value = initial;
+        if (!commitText(input.value)) input.value = initial;
       }}
-      onkeydown={(event) => exactPropertyKey(event, initial, commit)}
+      onkeydown={(event) => exactPropertyKey(event, initial, commitText)}
     />
   </div>
   <div class="actions">
@@ -59,10 +70,14 @@
       aria-pressed={initial === "none"}
       onclick={() => commit("none")}
     >
-      No fill
+      No {target}
     </button>
-    <button type="button" aria-pressed={!initial} onclick={() => commit("")}>
-      Inherit fill
+    <button
+      type="button"
+      aria-pressed={!initial && !mixed}
+      onclick={() => commit("")}
+    >
+      Inherit {target}
     </button>
   </div>
 </fieldset>

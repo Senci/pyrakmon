@@ -34,7 +34,7 @@
     propertyFields,
   } from "./properties";
   import RangeField from "./RangeField.svelte";
-  import FillField from "./FillField.svelte";
+  import PaintField from "./PaintField.svelte";
   import ColorSwatches from "../swatches/ColorSwatches.svelte";
   import type { Conversion } from "../swatches/cmyk/convert";
   import { deriveDocumentPalette } from "../swatches/document-colors";
@@ -87,13 +87,44 @@
   let root = $derived(readSnapshot(committed));
   let paths = $derived(selection ? selectionPaths(committed, selection) : null);
   let path = $derived(paths?.length === 1 ? paths[0] : undefined);
-  let pathKey = $derived(path?.join("."));
+  let pathKey = $derived(
+    paths?.length ? paths.map((item) => item.join(".")).join("|") : undefined,
+  );
   let node = $derived(path ? nodeAt(root, path) : undefined);
-  let locked = $derived(!!path && isLocked(root, path));
+  /** Two or more objects share paint edits; the document root has none. */
+  let several = $derived(
+    paths && paths.length > 1 && paths.every((item) => item.length)
+      ? paths
+          .map((item) => nodeAt(root, item))
+          .filter((item): item is SVGElement => !!item)
+      : null,
+  );
+  let locked = $derived(!!paths?.some((item) => isLocked(root, item)));
   let fields = $derived(node ? propertyFields(node) : []);
   let inherited = $derived(
-    node ? inheritedStroke(node) : { width: 1, unit: "" },
+    (node ?? several?.[0])
+      ? inheritedStroke((node ?? several?.[0])!)
+      : { width: 1, unit: "" },
   );
+  let mixedWidth = $derived(
+    !!several?.some((item) => {
+      const { width, unit } = inheritedStroke(item);
+      return width !== inherited.width || unit !== inherited.unit;
+    }),
+  );
+  /** `null` when the selected objects have different authored paint. */
+  function sharedPaint(target: PaintTarget) {
+    const values = (node ? [node] : (several ?? [])).map(
+      (item) => item.getAttribute(target) ?? "",
+    );
+    return values.every((value) => value === values[0]) ? values[0] : null;
+  }
+  function panelPaint(target: PaintTarget) {
+    return several && sharedPaint(target) === null
+      ? { literal: "Mixed", value: "Mixed", opacity: "Mixed" }
+      : readPaint(node ?? several?.[0], target);
+  }
+  let paintable = $derived(!!several || fields.includes("fill"));
   let owned = $state.raw<{
     token: symbol;
     snapshot: DocumentSnapshot;
@@ -205,7 +236,7 @@
     );
   }
 
-  function apply(art: SVGSVGElement, nextPath: ElementPath) {
+  function apply(art: SVGSVGElement, nextPaths: readonly ElementPath[]) {
     if (!free) return;
     const candidate = snapshotSVG(committed.name, art);
     const draft = session.draft;
@@ -214,7 +245,7 @@
       : commitDocument(session, candidate);
     owned = null;
     strokeValue = null;
-    onUpdate(next, bindSelection(next.committed, [nextPath]));
+    onUpdate(next, bindSelection(next.committed, nextPaths));
     return next;
   }
 
@@ -244,7 +275,7 @@
     const shape = nodeAt(art, path)!;
     if (palette && swatch) bindPaint(shape, target, palette, swatch);
     else shape.removeAttribute(bindingAttrs[target]);
-    return !!apply(art, path);
+    return !!apply(art, [path]);
   }
 
   function setProperty(key: string, value: string, finish = true) {
@@ -255,11 +286,11 @@
     values: readonly (readonly [string, string])[],
     finish = true,
   ) {
-    if (!path || locked || !free) return false;
+    if (!paths?.length || locked || !free) return false;
     try {
-      const art = changeProperties(root, path, values);
+      const art = changeProperties(root, paths, values);
       status = "";
-      if (finish) apply(art, path);
+      if (finish) apply(art, paths);
       else preview(art);
       return true;
     } catch (error) {
@@ -269,7 +300,7 @@
   }
 
   function setStroke(value: number, finish: boolean) {
-    if (!path || locked || !free) return;
+    if (!paths?.length || locked || !free) return;
     if (!Number.isFinite(value) || value < 0) {
       cancel();
       if (!finish) strokeValue = value;
@@ -277,11 +308,11 @@
       return;
     }
     try {
-      const art = changeProperties(root, path, [
+      const art = changeProperties(root, paths, [
         ["stroke-width", `${value}${inherited.unit}`],
       ]);
       status = "";
-      if (finish) apply(art, path);
+      if (finish) apply(art, paths);
       else {
         strokeValue = value;
         preview(art);
@@ -293,9 +324,9 @@
   }
 
   function resetStroke() {
-    if (!path || locked || !free) return;
+    if (!paths?.length || locked || !free) return;
     try {
-      apply(changeProperties(root, path, [["stroke-width", ""]]), path);
+      apply(changeProperties(root, paths, [["stroke-width", ""]]), paths);
     } catch (error) {
       report(error);
     }
@@ -324,7 +355,7 @@
   export function applyRepeat() {
     const candidate = repeat?.value;
     if (!candidate || !free || panel !== "repeat") return false;
-    const applied = apply(candidate.svg, candidate.last);
+    const applied = apply(candidate.svg, [candidate.last]);
     if (applied)
       lastRepeat = {
         snapshot: applied.committed,
@@ -350,7 +381,7 @@
   function applyMandala() {
     const candidate = mandala?.value;
     if (!candidate || !free) return;
-    apply(candidate.svg, candidate.path);
+    apply(candidate.svg, [candidate.path]);
     mandalaEdits = null;
   }
 
@@ -376,6 +407,37 @@
       onReset={() => resetRepeat(spec.key)}
     />
   {/each}
+{/snippet}
+
+{#snippet strokeWidth()}
+  <RangeField
+    spec={{
+      label: "Stroke width",
+      min: 0,
+      max: Math.max(10, inherited.width * 2),
+      step: 0.05,
+      reset: inherited.width,
+      unit: inherited.unit,
+    }}
+    value={strokeValue ?? inherited.width}
+    disabled={locked || !free}
+    onInput={(value) => setStroke(value, false)}
+    onFinish={(value) => setStroke(value, true)}
+    onCancel={cancel}
+    onReset={resetStroke}
+  />
+{/snippet}
+
+{#snippet paint(target: PaintTarget)}
+  {const shared = $derived(sharedPaint(target))}
+  <PaintField
+    {target}
+    initial={shared ?? ""}
+    mixed={shared === null}
+    disabled={locked || !free}
+    commit={(value) => setProperty(target, value)}
+    preview={(value) => setProperty(target, value, false)}
+  />
 {/snippet}
 
 {#snippet mandalaControls(advanced: boolean)}
@@ -406,7 +468,11 @@
 
   {#if panel === "style"}
     {#if node && path && fields.length}
-      <h2>{node.id || (path.length ? node.localName : "Document")}</h2>
+      <h2>
+        {node.hasAttribute("data-vs-mandala")
+          ? "Mandala"
+          : node.id || (path.length ? node.localName : "Document")}
+      </h2>
       {#if locked}<p>Generated copy: edit the linked seed instead.</p>{/if}
       {#if path.length && onResetPivot}
         <button
@@ -419,22 +485,7 @@
         </button>
       {/if}
       {#if path.length}
-        <RangeField
-          spec={{
-            label: "Stroke width",
-            min: 0,
-            max: Math.max(10, inherited.width * 2),
-            step: 0.05,
-            reset: inherited.width,
-            unit: inherited.unit,
-          }}
-          value={strokeValue ?? inherited.width}
-          disabled={locked || !free}
-          onInput={(value) => setStroke(value, false)}
-          onFinish={(value) => setStroke(value, true)}
-          onCancel={cancel}
-          onReset={resetStroke}
-        />
+        {@render strokeWidth()}
       {/if}
       {#key pathKey}
         {#snippet field(key: string)}
@@ -444,7 +495,7 @@
               wide: ["transform", "d", "points", "viewBox", "id"].includes(key),
             }}
           >
-            {key === "stroke" ? "Stroke color" : key}
+            {key}
             <input
               type="text"
               aria-label={key}
@@ -462,13 +513,8 @@
           </label>
         {/snippet}
         {#if fields.includes("fill")}
-          <FillField
-            initial={node.getAttribute("fill") ?? ""}
-            disabled={locked || !free}
-            commit={(value) => setProperty("fill", value)}
-            preview={(value) => setProperty("fill", value, false)}
-          />
-          {@render field("stroke")}
+          {@render paint("fill")}
+          {@render paint("stroke")}
         {/if}
         {const main = $derived(
           fields.filter(
@@ -500,22 +546,31 @@
           </div>
         </details>
       {/key}
+    {:else if several}
+      {#if locked}<p>Generated copy: edit the linked seed instead.</p>{/if}
+      {@render strokeWidth()}
+      {#if mixedWidth}<p>Mixed widths. A new value applies to all.</p>{/if}
+      {#key pathKey}
+        {@render paint("fill")}
+        {@render paint("stroke")}
+      {/key}
     {:else}
-      <p>Select the document or one object to edit its properties.</p>
+      <p>Select the document or objects to edit their properties.</p>
     {/if}
   {:else if panel === "color"}
     <ColorSwatches
-      disabled={!fields.includes("fill") || locked || !free}
+      disabled={!paintable || locked || !free}
       reason={locked
         ? "Generated copy: edit the linked seed instead."
-        : !fields.includes("fill")
-          ? "Select one object to edit its paint."
+        : !paintable
+          ? "Select objects to edit their paint."
           : !free
             ? "Finish or cancel the current edit first."
             : ""}
       selectionKey={`${committed.name}:${pathKey ?? ""}`}
-      fill={readPaint(node, "fill")}
-      stroke={readPaint(node, "stroke")}
+      fill={panelPaint("fill")}
+      stroke={panelPaint("stroke")}
+      canSwap={!several}
       onPaint={setProperties}
       bind:lastCmyk
       {onPickArtwork}

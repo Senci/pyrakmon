@@ -142,7 +142,8 @@ export async function withChromium(test) {
     }
     async function click(selector, modifiers = 0) {
       const [x, y, hit] = await run(
-        `(()=>{const n=${query(selector)};if(!n)return [0,0,'missing'];n.scrollIntoView({block:'nearest'});const r=n.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2,top=document.elementFromPoint(x,y);return [x,y,n.contains(top)||(${selector.includes(".paper")}&&!!top?.closest(${JSON.stringify(stage)}))||top?.outerHTML.slice(0,120)]})()`,
+        // Panels resize over several frames on a busy machine; aim at a still target.
+        `(async()=>{const end=performance.now()+3000;for(let last,info=[0,0,'missing'];;last=String(info)){const n=${query(selector)};if(n){n.scrollIntoView({block:'nearest'});const r=n.getBoundingClientRect();const x=r.x+r.width/2,y=r.y+r.height/2,top=document.elementFromPoint(x,y);info=[x,y,n.contains(top)||(${selector.includes(".paper")}&&!!top?.closest(${JSON.stringify(stage)}))||top?.outerHTML.slice(0,120)]}if((info[2]===true&&last===String(info))||performance.now()>end)return info;await new Promise(requestAnimationFrame)}})()`,
       );
       assert.equal(hit, true, `pointer reaches ${selector}; got ${hit}`);
       await mouse("mouseMoved", x, y, 0, modifiers);

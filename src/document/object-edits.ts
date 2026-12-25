@@ -13,7 +13,7 @@ export type ObjectEdit =
 
 type Plan = string | (() => Element[]);
 
-const shapes = new Set([
+export const shapes = new Set([
   "g",
   "path",
   "rect",
@@ -26,7 +26,7 @@ const shapes = new Set([
 const linked = "[data-vs-mandala], [data-vs-instance]";
 const touchesLinked = (node: Element) =>
   !!(node.closest(linked) || node.querySelector(linked));
-const inheritedPaint = new Set([
+export const inheritedPaint = new Set([
   "fill",
   "fill-opacity",
   "fill-rule",
@@ -115,6 +115,23 @@ function planUngroup(nodes: Element[]): Plan {
   };
 }
 
+/** Rename only IDs that already exist in `root`, before inserting the copies. */
+export function uniqueIds(root: SVGSVGElement, copies: readonly Element[]) {
+  const used = new Set(
+    Array.from(root.querySelectorAll("[id]"), (node) => node.id),
+  );
+  used.add(root.id);
+  for (const copy of copies)
+    for (const part of [copy, ...copy.querySelectorAll("[id]")]) {
+      if (!part.id) continue;
+      const base = `${part.id}-copy`;
+      let id = part.id;
+      for (let i = 1; used.has(id); i++) id = i === 1 ? base : `${base}-${i}`;
+      used.add(id);
+      part.id = id;
+    }
+}
+
 function planDuplicate(root: SVGSVGElement, nodes: Element[]): Plan {
   const subtotal = nodes.reduce(
     (count, node) => count + 1 + node.querySelectorAll("*").length,
@@ -123,23 +140,10 @@ function planDuplicate(root: SVGSVGElement, nodes: Element[]): Plan {
   if (root.querySelectorAll("*").length + subtotal > 1500)
     return "Duplicate would exceed the 1,500-element SVG limit.";
   return () => {
-    const used = new Set(
-      Array.from(root.querySelectorAll("[id]"), (node) => node.id),
-    );
-    used.add(root.id);
-    return nodes.map((node) => {
-      const copy = node.cloneNode(true) as Element;
-      for (const part of [copy, ...copy.querySelectorAll("[id]")]) {
-        if (!part.id) continue;
-        const base = `${part.id}-copy`;
-        let id = base;
-        for (let i = 2; used.has(id); i++) id = `${base}-${i}`;
-        used.add(id);
-        part.id = id;
-      }
-      node.after(copy);
-      return copy;
-    });
+    const copies = nodes.map((node) => node.cloneNode(true) as Element);
+    uniqueIds(root, copies);
+    nodes.forEach((node, i) => node.after(copies[i]));
+    return copies;
   };
 }
 

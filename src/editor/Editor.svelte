@@ -4,6 +4,11 @@
   import { sampleArtwork } from "../canvas/artwork-sample";
   import { gridStep, type LayoutOperation } from "../canvas/precision";
   import { editable, type Point } from "../canvas/scene";
+  import {
+    copyArtwork,
+    looksLikeSvg,
+    pasteArtwork,
+  } from "../document/clipboard";
   import { groupSelection } from "../document/grouping";
   import {
     loadRecovery,
@@ -928,6 +933,74 @@
     event.preventDefault();
     event.stopPropagation();
   }
+  /** Let fields, dialogs and selected text keep the browser's own clipboard. */
+  function ownsClipboard({ target }: ClipboardEvent) {
+    return !(
+      artworkPick ||
+      !(target instanceof Element) ||
+      target.closest(
+        'input, select, textarea, [role="textbox"], dialog, [role="dialog"]',
+      ) ||
+      (target instanceof HTMLElement && target.isContentEditable)
+    );
+  }
+  function copySelection(event: ClipboardEvent, cut: boolean) {
+    if (!ownsClipboard(event) || getSelection()?.isCollapsed === false) return;
+    if (session.draft || canvas?.isGestureActive()) return;
+    if (cut && deleteRefusal) {
+      report(deleteRefusal, true);
+      return;
+    }
+    const text = copyArtwork(committed, paths);
+    if (!text) {
+      report("Select artwork to copy.");
+      return;
+    }
+    event.clipboardData?.setData("text/plain", text);
+    event.preventDefault();
+    const label = `${paths.length} ${paths.length === 1 ? "object" : "objects"}`;
+    if (cut) deleteSelection();
+    report(
+      `${cut ? "Cut" : "Copied"} ${label}. Paste keeps the position and physical size.`,
+    );
+  }
+  async function pasteClipboard(event: ClipboardEvent) {
+    if (!ownsClipboard(event) || !event.clipboardData) return;
+    const source = session.committed;
+    let text = event.clipboardData.getData("text/plain");
+    const file = Array.from(event.clipboardData.files).find(
+      ({ type }) => type === "image/svg+xml",
+    );
+    if (!looksLikeSvg(text) && !file) {
+      report("The clipboard has no SVG artwork.");
+      return;
+    }
+    event.preventDefault();
+    cancelEdit();
+    try {
+      if (!looksLikeSvg(text) && file) text = await file.text();
+      if (session.committed !== source || session.draft) return;
+      const before = paths;
+      const result = pasteArtwork(session, text);
+      selectionUndo.set(result.session.committed, {
+        paths: before,
+        message: "Undid paste",
+      });
+      session = result.session;
+      selection = result.selection;
+      booleanFeedback = null;
+      if (tool !== "select") tool = "select";
+      report(
+        `Pasted ${result.count} ${result.count === 1 ? "object" : "objects"} in place. Drag or use the arrow keys to move.`,
+      );
+      focusCanvas();
+    } catch (error) {
+      report(
+        `Could not paste: ${error instanceof Error ? error.message : String(error)}`,
+        true,
+      );
+    }
+  }
   function undoEdit() {
     cancelEdit();
     const previousSelection = selectionUndo.get(session.committed);
@@ -1051,7 +1124,7 @@
       return;
     }
     if (!command || canvas?.isGestureActive()) return;
-    if (event.repeat && command !== "zoom") {
+    if (event.repeat && command !== "zoom" && command !== "nudge") {
       event.preventDefault();
       return;
     }
@@ -1105,10 +1178,16 @@
       case "nudge": {
         const [dx, dy] = arrows[event.key as keyof typeof arrows];
         const amount = event.shiftKey ? 10 : 1;
-        handled =
-          tool === "node" && !!canvas?.nudgeNode(dx * amount, dy * amount);
+        handled = !!canvas?.nudge(dx * amount, dy * amount);
         break;
       }
+      case "selectAll":
+        cancelEdit();
+        canvas?.selectAll();
+        break;
+      case "save":
+        files?.saveProjectCopy();
+        break;
       case "undo":
         undoEdit();
         break;
@@ -1216,6 +1295,9 @@
   style:--vs-canvas-muted={colors.muted}
   bind:this={app}
   onkeydown={keyDown}
+  oncopy={(event) => copySelection(event, false)}
+  oncut={(event) => copySelection(event, true)}
+  onpaste={pasteClipboard}
   onfocusout={(event) => {
     if (
       contextMenu &&

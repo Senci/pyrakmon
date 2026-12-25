@@ -30,7 +30,7 @@ Tools: `select`, `node`, `hand`, `rect`, `ellipse`, `pen`. Commands via componen
 
 - `focus()`, `select(paths)`, `navigate(-1 | 1, objectsOnly?)` (active nodes first in Node mode), `isGestureActive()`, `cancel()`.
 - `fit()`, `zoomBy(factor, clientAnchor?)`, `resetPivot()`.
-- `nodeCommand('corner' | 'smooth' | 'symmetric' | 'midpoint' | 'delete' | 'toggle' | 'reverse' | 'break' | 'join')`, `nudgeNode(dx, dy)` in path units. `nodeControls={false}` hides the built-in named buttons if the parent renders its own controls.
+- `nodeCommand('corner' | 'smooth' | 'symmetric' | 'midpoint' | 'delete' | 'toggle' | 'reverse' | 'break' | 'join')`, `nudge(dx, dy)` in document units for objects and path units for selected nodes; a run of nudges is one undo step. `selectAll()` picks top-level objects, or every node in Node mode. `nodeControls={false}` hides the built-in named buttons if the parent renders its own controls.
 
 With centralized shortcuts, `shortcuts={false}` disables the canvas's stage-only shortcuts; Escape still cancels an active gesture, and Enter still finishes a Pen path at the focused stage. Resolve temporary Space pan and physical Shift in the parent (`temporaryPan`/`constrain`); middle drag and wheel continue to work. A draft from an inspector blocks artwork edits until committed/canceled, but permits pan/zoom and read-only marquee against the committed bounds during a Repeat preview. Wire the inspector's `repeatGhosts` into the like-named prop, keeping it scoped to the current inspector draft. Ghost attributes, viewport sizing, pivot, handles, and marquee are view-only. Always export via `exportDocument(session)`, never via the mounted stage or preview snapshot.
 

@@ -9,6 +9,7 @@
     type SnapshotSelection,
   } from "../document/selection";
   import {
+    amendDocument,
     beginDraft,
     cancelDraft,
     commitDocument,
@@ -493,12 +494,81 @@
     return distinct;
   }
   function setSelection(paths: readonly ElementPath[]) {
+    nudged = null;
     if (paths.length !== 1 || (active && active.path !== key(paths[0])))
       active = null;
     if (paths.length !== 1 || (pivot && pivot.path !== key(paths[0])))
       pivot = null;
     selection = bindSelection(session.committed, paths);
     remembered.set(session.committed, selection);
+  }
+  /** Last nudge result. A run of nudges on one selection is a single undo step. */
+  let nudged: DocumentSnapshot | null = null;
+  function commitNudge(root: SVGSVGElement, restore: () => void) {
+    const next = snapshotSVG(session.committed.name, root);
+    session =
+      nudged === session.committed && session.history.length
+        ? amendDocument(session, next)
+        : commitDocument(session, next);
+    restore();
+    nudged = session.committed;
+  }
+  /** Move the selection along the document axes, in SVG user units. */
+  export function nudge(dx: number, dy: number) {
+    if (tool === "node") return nudgeNode(dx, dy);
+    const paths = selected;
+    if (
+      gesture ||
+      session.draft ||
+      tool !== "select" ||
+      !paths.length ||
+      paths.some((path) => !path.length)
+    )
+      return false;
+    const root = readSnapshot(session.committed);
+    if (!movePaths(root, paths, () => ({ x: dx, y: dy }))) return false;
+    commitNudge(root, () => setSelection(paths));
+    return true;
+  }
+  export function selectAll() {
+    if (gesture || session.draft) return false;
+    if (tool === "node" && nodePath && handles?.anchors.length) {
+      selectAnchors(
+        nodePath,
+        handles.anchors.map(({ index }) => index),
+      );
+      return true;
+    }
+    const paths = Array.from(committedArt.children, (_, i) => [i]).filter(
+      (path) => editable(committedArt, path),
+    );
+    if (!paths.length) return false;
+    if (tool !== "select") tool = "select";
+    setSelection(paths);
+    return true;
+  }
+  /** Translate each path by a document-space offset. `null` means unmeasurable. */
+  function movePaths(
+    root: SVGSVGElement,
+    paths: readonly ElementPath[],
+    offset: (index: number) => Point,
+  ) {
+    const toScreen = graphic.getScreenCTM();
+    if (!toScreen) return null;
+    let changed = false;
+    for (const [i, path] of paths.entries()) {
+      const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
+      if (!fromScreen) return null;
+      const map = fromScreen.multiply(toScreen);
+      changed =
+        translate(
+          root,
+          path,
+          difference(project(map, offset(i)), project(map, { x: 0, y: 0 })),
+        ) || changed;
+    }
+    if (changed) regenerate(root, paths);
+    return changed;
   }
   export function isGestureActive() {
     return gesture !== null;
@@ -510,29 +580,16 @@
     if (selected.length < minimum || selected.some((path) => !path.length))
       return `Select at least ${minimum} objects.`;
     const boxes = artworkBounds(graphic, selected);
-    const toScreen = graphic.getScreenCTM();
-    if (!boxes || !toScreen) return "Could not measure the selected artwork.";
+    if (!boxes) return "Could not measure the selected artwork.";
     const offsets = layoutOffsets(boxes, operation);
     if (!offsets)
       return "Not enough room for equal gaps between the outer objects.";
     const root = readSnapshot(session.committed);
-    let changed = false;
-    for (const [i, path] of selected.entries()) {
-      const parent = graphics(graphic, path.slice(0, -1));
-      const fromScreen = inverse(parent);
-      if (!fromScreen)
-        return "Cannot arrange objects in a collapsed coordinate system.";
-      const map = fromScreen.multiply(toScreen);
-      changed =
-        translate(
-          root,
-          path,
-          difference(project(map, offsets[i]), project(map, { x: 0, y: 0 })),
-        ) || changed;
-    }
-    if (!changed) return "The selection is already arranged.";
     const paths = selected;
-    regenerate(root, paths);
+    const changed = movePaths(root, paths, (i) => offsets[i]);
+    if (changed === null)
+      return "Cannot arrange objects in a collapsed coordinate system.";
+    if (!changed) return "The selection is already arranged.";
     session = commitDocument(
       session,
       snapshotSVG(session.committed.name, root),
@@ -721,6 +778,7 @@
     startMove(e, selected, hit);
   }
   function selectAnchors(path: ElementPath, indices: readonly number[]) {
+    nudged = null;
     active = { snapshot: session.committed, path: key(path), indices };
   }
   function startNode(e: PointerEvent, handle: SVGElement) {
@@ -827,7 +885,7 @@
       return false;
     }
   }
-  export function nudgeNode(dx: number, dy: number) {
+  function nudgeNode(dx: number, dy: number) {
     const path = nodePath,
       curve = nodeData.curve;
     if (
@@ -841,11 +899,13 @@
     )
       return false;
     try {
-      editNode(
-        path,
-        moveAnchors(curve, activeIndices, { x: dx, y: dy }),
-        activeIndices,
-      );
+      const indices = activeIndices,
+        root = readSnapshot(session.committed);
+      writeCurve(root, path, moveAnchors(curve, indices, { x: dx, y: dy }));
+      commitNudge(root, () => {
+        setSelection([path]);
+        selectAnchors(path, indices);
+      });
       return true;
     } catch (error) {
       report(error instanceof Error ? error.message : String(error));
@@ -1492,7 +1552,7 @@
         arrowup: [0, -d],
         arrowdown: [0, d],
       };
-      handled = !!offsets[k] && nudgeNode(...offsets[k]);
+      handled = !!offsets[k] && nudge(...offsets[k]);
     }
     if (handled) {
       e.preventDefault();

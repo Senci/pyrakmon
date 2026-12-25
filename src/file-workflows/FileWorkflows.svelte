@@ -107,6 +107,16 @@
     }
   }
 
+  /** Save without the dialog; the status line carries the result. */
+  export function saveProjectCopy() {
+    try {
+      downloadProject(session);
+      onStatus?.("Requested project download.", false);
+    } catch (error) {
+      onStatus?.(`Could not save project: ${errorText(error)}`, true);
+    }
+  }
+
   export function dragOver(event: DragEvent) {
     const transfer = event.dataTransfer;
     if (!transfer?.types.includes("Files")) return;

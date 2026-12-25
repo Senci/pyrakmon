@@ -23,7 +23,7 @@
     "test:inspector": "node tests/svelte-inspector.mjs",
     "test:files": "bun tests/svelte-files.mjs",
     "test:swatches": "bun test tests/svelte-swatches.test.ts tests/svelte-ase.test.ts && node tests/svelte-swatches.mjs",
-    "test:editor": "bun test tests/svelte-coaster-geometry.test.ts && bun run build && node tests/svelte-recovery.mjs && node tests/svelte-import-diagnostics.mjs && node tests/svelte-editor.mjs && node tests/svelte-delete-selection.mjs && node tests/svelte-compact-identity.mjs && node tests/svelte-object-commands.mjs && node tests/svelte-precision.mjs && node tests/svelte-pen.mjs && bun run test:swatches"
+    "test:editor": "bun test tests/svelte-coaster-geometry.test.ts && bun run build && node tests/svelte-recovery.mjs && node tests/svelte-everyday.mjs && node tests/svelte-import-diagnostics.mjs && node tests/svelte-editor.mjs && node tests/svelte-delete-selection.mjs && node tests/svelte-compact-identity.mjs && node tests/svelte-object-commands.mjs && node tests/svelte-precision.mjs && node tests/svelte-pen.mjs && bun run test:swatches"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

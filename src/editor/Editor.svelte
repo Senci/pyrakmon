@@ -94,7 +94,7 @@
     /** Hermes binds some chords itself; offer keys and menus it leaves alone. */
     hostReservedKeys?: boolean;
     /** The host prevented this keydown only to hand it to the editor. */
-    hostYieldedKey?: () => boolean;
+    hostYieldedKey?: (event: KeyboardEvent) => boolean;
     showCoasterGallery?: boolean;
     /** Ask before closing the page when edits could not be kept for next time. */
     confirmUnload?: boolean;
@@ -1059,7 +1059,7 @@
   }
   function keyDown(event: KeyboardEvent) {
     const target = event.target;
-    const yielded = hostYieldedKey();
+    const yielded = hostYieldedKey(event);
     if (
       (event.defaultPrevented && !yielded) ||
       event.isComposing ||
@@ -1696,6 +1696,7 @@
         bind:tool
         bind:zoom
         shortcuts={false}
+        {hostYieldedKey}
         showPenHints={prefs.hints}
         grid={prefs.grid}
         {snapToGrid}

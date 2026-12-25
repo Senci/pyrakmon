@@ -13,12 +13,13 @@ const label = "Pyrakmon";
 const path = `/${id}`;
 
 // In a split, Hermes claims printable keys for the chat unless this surface holds
-// the active-composer key. It then calls `focus` during the same keydown event.
+// the active-composer key. It then calls `focus` during the same keydown event, or
+// just after it for Enter, which carries no character.
 let yielded = false;
 
 function Host() {
   const ref = useRef(null);
-  useActiveComposerClaim(ref, {
+  const { holds } = useActiveComposerClaim(ref, {
     target: id,
     escape: true,
     focus(typeChar) {
@@ -32,7 +33,7 @@ function Host() {
   useEffect(() => {
     const dispose = mountEditor(ref.current, {
       hostReservedKeys: true,
-      hostYieldedKey: () => yielded,
+      hostYieldedKey: (event) => yielded || (event.key === "Enter" && holds()),
       // Electron would silently refuse to close the whole window.
       confirmUnload: false,
     });

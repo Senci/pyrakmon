@@ -751,13 +751,15 @@
     display: flex;
     padding: 0 10px;
   }
-  .guide-tabs button {
+  .guide .guide-tabs button {
+    padding-inline: 8px;
     font-size: 13px;
   }
   .guide-content {
     padding: 14px;
   }
   .quick-start {
+    list-style: decimal;
     padding-inline-start: 20px;
     margin: 0 0 10px;
     font-size: 13px;

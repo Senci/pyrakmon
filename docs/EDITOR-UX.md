@@ -48,6 +48,11 @@
 - Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
 - Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
 
+## Laser preflight
+
+- Lists stroke colors with shape count and cut length in mm, because laser software assigns operations by color. **Select** picks every shape of one color. Lengths follow each outline once, without travel, passes or kerf; documents without a physical size show no length.
+- Warns about objects reaching outside the artboard, open paths and exact duplicates. It never edits artwork.
+
 ## Interaction references
 
 - Affinity Designer's [Transform panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/transformPanel.html) and [Stroke panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/strokePanel.html) put precise geometry and appearance controls next to the selection, separately from raw path attributes. Pyrakmon applies individual text edits on Enter or focus loss, cancels unfinished entries on Escape, and keeps one Undo step per edit.

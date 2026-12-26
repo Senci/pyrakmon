@@ -4,6 +4,7 @@
   import type { ElementPath, SnapshotSelection } from "../document/selection";
   import type { DocumentSnapshot } from "../document/session";
   import { inspectLaser, readSnapshot } from "../document/svg";
+  import { summarizeCuts } from "./cut-summary";
   import { rounded } from "./workflows";
 
   let {
@@ -17,7 +18,12 @@
   } = $props();
   let dialog: HTMLDialogElement;
   let shown = $state(false);
-  const report = $derived(shown ? inspectLaser(readSnapshot(snapshot)) : null);
+  const report = $derived.by(() => {
+    if (!shown) return null;
+    const root = readSnapshot(snapshot);
+    const design = inspectLaser(root);
+    return { ...design, ...summarizeCuts(root, !!design.physical) };
+  });
 
   export function open() {
     shown = true;
@@ -80,6 +86,51 @@
           ? `Artboard: ${report.physical.map(rounded).join(" × ")} mm`
           : "No explicit physical size. Set width and height in mm or in under Document size."}
       </p>
+      {#if report.colors.length}
+        <section>
+          <strong>Stroke colors</strong>
+          <p>
+            Laser software usually assigns cut and engrave by color. Lengths
+            follow each outline once, without travel, passes or kerf.
+          </p>
+          <ul class="colors">
+            {#each report.colors as group (group.color)}
+              <li>
+                <span
+                  class="chip"
+                  aria-hidden="true"
+                  style:background={group.color}
+                ></span>
+                <span class="color">
+                  {group.color ?? "No stroke, fill only"}
+                </span>
+                <span>
+                  {group.count}
+                  {group.count === 1 ? "shape" : "shapes"}{group.length === null
+                    ? ""
+                    : ` · ${group.length.toFixed(1)} mm`}
+                </span>
+                {#if onSelect && group.paths.length}
+                  <button
+                    type="button"
+                    aria-label={`Select ${group.color ?? "fill-only"} shapes`}
+                    onclick={() => select(group.paths)}
+                  >
+                    Select
+                  </button>
+                {/if}
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+      {#if report.outside.length}
+        {@render issues(
+          report.outside,
+          "objects reaching outside the artboard",
+          "Laser software may crop them or move the job. Stroke width is not counted.",
+        )}
+      {/if}
       {@render issues(
         report.open,
         "open or unclosed candidates",
@@ -118,6 +169,28 @@
   }
   section p {
     margin-block-start: 4px;
+  }
+  .colors {
+    display: grid;
+    gap: 4px;
+    margin: 8px 0 0;
+    padding: 0;
+    list-style: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .colors li {
+    display: grid;
+    grid-template-columns: 18px minmax(0, 1fr) auto auto;
+    align-items: center;
+    gap: 10px;
+  }
+  .chip {
+    block-size: 18px;
+    border: 1px solid #ffffff40;
+    border-radius: 4px;
+  }
+  .color {
+    overflow-wrap: anywhere;
   }
   .candidates {
     margin-block-start: 8px;

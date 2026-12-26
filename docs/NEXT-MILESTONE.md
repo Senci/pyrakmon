@@ -1,6 +1,6 @@
 # Project status
 
-The short handover between sessions. Detailed qualification records up to linked Mandalas are in this file's Git history (`git log -p -- docs/NEXT-MILESTONE.md`). Interaction rules live in [EDITOR-UX.md](EDITOR-UX.md).
+The short handover between sessions. Detailed qualification records up to linked Mandalas are in this file's Git history (`git log -p -- docs/NEXT-MILESTONE.md`). Interaction rules live in [EDITOR-UX.md](EDITOR-UX.md), color contracts in [Color & Swatches](../src/swatches/README.md).
 
 ## Where things are
 
@@ -21,14 +21,14 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 
-`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, project save, and recovery across a route change and window reload.
+`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed on `1de1be2` in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, text from a font file, project save, and recovery across a route change and window reload.
 
 ## Next
 
 1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
-4. **Docs:** fold the `STAGE-11*` notes into one Swatches reference.
+4. **Gradients:** keep them on import; they are the main reason a file opens with losses.
 
 ## Known limits
 

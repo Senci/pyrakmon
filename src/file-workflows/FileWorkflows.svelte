@@ -300,6 +300,7 @@
     overflow-wrap: anywhere;
   }
   .workflow-dialogs :global(dialog) {
+    margin: auto;
     box-sizing: border-box;
     inline-size: min(var(--workflow-width, 34rem), calc(100% - 24px));
     max-block-size: calc(100dvh - 24px);

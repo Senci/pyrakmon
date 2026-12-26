@@ -4,11 +4,10 @@ The short handover between sessions. Detailed qualification records up to linked
 
 ## Where things are
 
-- **Released:** `v1.0.0` from `2f9970b`, which is also `main`.
-- **Qualified, not merged:** `20d554f` on `ci/faster-everyday-editing`: Pen, Redo, object commands, precision layout, Swatches, projects and Expand Stroke. Quality run `50898428296` passed.
-- **Current work:** local branch `feat/creative-workspace`, built on `20d554f`. Not pushed, released or installed.
+- **Released:** `v1.2.0`, as a browser file and as the Hermes plugin in `hermes-plugin/`. See the [releases](https://github.com/Senci/pyrakmon/releases).
+- **Rollback:** install `v1.1.0`, or use the legacy Vector Studio plugin.
 
-## Done on the current branch
+## Done up to 1.2.0
 
 - [x] Remove and restore generated Mandala shapes without unlinking. Recovered after its scratch worktree was deleted; the rebuilt plugin matched the natively tested SHA-256 `e488012a1cd2daafd7f2917b1635626decca5e6e1661d8dd7b218d5f0548ad2e`.
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
@@ -23,12 +22,12 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 
-`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed on `1b30dcc` in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, text from a font file, styled SVG import, project save, and recovery across a route change and window reload.
+`bun run check:quality` passes locally, including Trivy. `spikes/svelte-host/check-package.mjs` runs the committed `hermes-plugin/` on stock Hermes Desktop; `check-hermes.mjs --editor` covers clipboard, text, styled SVG import, projects and recovery there.
 
 ## Next
 
-1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
-2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
+1. **Catalog:** [the entry](https://github.com/NousResearch/hermes-agent/pull/176549) pins 1.1.0. Once it is merged, bump it to 1.2.0 in its own PR.
+2. **Untested:** macOS and Windows.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
 4. **Editable text:** keep the wording and font of added text so it can be retyped; today it is only an outline.
 

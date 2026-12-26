@@ -1,0 +1,12 @@
+name: pyrakmon
+version: "1.2.0"
+manifest_version: 2
+description: SVG drawing and laser-preparation workspace in Hermes Desktop, with physical units, linked mandalas and one-step Undo.
+author: Senad Ličina
+license: MIT
+homepage: https://github.com/Senci/pyrakmon
+requires_hermes: ">=1.1.1"
+tags: [svg, vector, drawing, laser, desktop]
+provides_tools: []
+provides_hooks: []
+requires_env: []

@@ -189,7 +189,7 @@ export function mountRoute(element,host){const {props}=element.type();ref.curren
   ],
   "/sdk.js": [
     "text/javascript",
-    `export const PALETTE_AREA="p",ROUTES_AREA="r",SIDEBAR_NAV_AREA="s",host={navigate(){}};`,
+    `export const PALETTE_AREA="p",ROUTES_AREA="r",SIDEBAR_NAV_AREA="s",host={navigate(){}};export const useActiveComposerClaim=()=>({holds:()=>false});`,
   ],
   "/plugin.js": ["text/javascript", plugin],
 };

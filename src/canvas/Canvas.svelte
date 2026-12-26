@@ -112,6 +112,8 @@
     repeatGhosts?: readonly ElementPath[];
     constrain?: boolean;
     shortcuts?: boolean;
+    /** The host prevented this keydown only to hand it to the editor. */
+    hostYieldedKey?: (event: KeyboardEvent) => boolean;
     showPenHints?: boolean;
     temporaryPan?: boolean;
     report?: (message: string) => void;
@@ -139,6 +141,7 @@
     repeatGhosts = [],
     constrain = false,
     shortcuts = true,
+    hostYieldedKey = () => false,
     showPenHints = true,
     temporaryPan = false,
     report = () => {},
@@ -1567,7 +1570,7 @@
     }
     if (
       e.target === stage &&
-      !e.defaultPrevented &&
+      (!e.defaultPrevented || hostYieldedKey(e)) &&
       !e.isComposing &&
       !e.ctrlKey &&
       !e.metaKey &&

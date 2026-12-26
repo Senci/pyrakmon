@@ -10,6 +10,9 @@
   import { paperUnit } from "../document/units";
   import TransformFields from "../inspector/TransformFields.svelte";
   import { editable, type Point } from "../canvas/scene";
+  import LayerList, { type Layer } from "./LayerList.svelte";
+  import { cleanName, uniqueName } from "../document/names";
+  import { changeProperties, isLocked } from "../inspector/properties";
   import {
     copyArtwork,
     looksLikeSvg,
@@ -354,12 +357,7 @@
       polyline: "shape-2",
       polygon: "pentagon",
     } as const;
-    const result: {
-      path: ElementPath;
-      label: string;
-      key: string;
-      icon: (typeof typeIcons)[keyof typeof typeIcons] | "flower";
-    }[] = [];
+    const result: Layer[] = [];
     function walk(node: Element, path: ElementPath) {
       if (path.length && !editable(root, path)) return;
       result.push({
@@ -373,6 +371,17 @@
           : path.length
             ? node.id || node.localName
             : "Document",
+        name:
+          path.length &&
+          !node.hasAttribute("data-vs-mandala") &&
+          !isLocked(root, path)
+            ? node.id
+            : null,
+        parent:
+          node.hasAttribute("data-vs-mandala") ||
+          Array.from(node.children).some((_, i) =>
+            editable(root, [...path, i]),
+          ),
       });
       if (node.hasAttribute("data-vs-mandala")) {
         const seed = node.firstElementChild?.firstElementChild;
@@ -385,6 +394,7 @@
     walk(root, []);
     return result;
   });
+  let layerList = $state<LayerList>();
   const mandalaPanels = $derived(
     layers.filter((layer) => layer.icon === "flower"),
   );
@@ -433,6 +443,18 @@
     return null;
   });
   // Preview eligibility with the same paint-order and linked-art rules as Ctrl+G.
+  const renamable = $derived(
+    paths.length === 1 && !session.draft
+      ? layers.find(({ key, name }) => name !== null && selected.has(key))
+      : undefined,
+  );
+  async function renameSelection() {
+    if (!renamable) return;
+    const { path } = renamable;
+    leftOpen = true;
+    await tick();
+    void layerList?.rename(path);
+  }
   const contextGroup = $derived(
     contextMenu ? groupSelection(session, selection) : null,
   );
@@ -534,9 +556,40 @@
     tool = next;
     focusCanvas();
   }
-  function selectLayer(path: ElementPath) {
+  function selectLayers(next: readonly ElementPath[]) {
     cancelEdit();
-    canvas?.select([path]);
+    canvas?.select(next);
+  }
+  function renameLayer(path: ElementPath, text: string) {
+    if (session.draft) return;
+    const node = nodeAt(root, path);
+    const wanted = text.trim() ? cleanName(text) : "";
+    if (!node || wanted === null) {
+      report("Names need at least one letter or number.", true);
+      return;
+    }
+    const taken = new Set(
+      Array.from(root.querySelectorAll("[id]"), (item) => item.id).filter(
+        (id) => id !== node.id,
+      ),
+    );
+    const name = wanted && uniqueName(wanted, taken);
+    const before = paths;
+    const next = commitDocument(
+      session,
+      snapshotSVG(
+        committed.name,
+        changeProperties(root, [path], [["id", name]]),
+      ),
+    );
+    if (next === session) return;
+    selectionUndo.set(next.committed, {
+      paths: before,
+      message: "Undid rename",
+    });
+    session = next;
+    selection = bindSelection(next.committed, before);
+    report(name ? `Renamed to ${name}` : "Name removed");
   }
   function showPanel(next: InspectorPanel) {
     if (panel !== next) inspector?.cancel();
@@ -1217,6 +1270,9 @@
         cancelEdit();
         canvas?.selectAll();
         break;
+      case "rename":
+        void renameSelection();
+        break;
       case "save":
         files?.saveProjectCopy();
         break;
@@ -1507,24 +1563,15 @@
     {/snippet}
     {#snippet left()}
       <section class="layers" aria-label="Layers">
-        {#each layers as layer (layer.key)}
-          <button
-            type="button"
-            title={layer.label}
-            data-layer-path={layer.key}
-            aria-pressed={selected.has(layer.key)}
-            style:--depth={Math.min(5, layer.path.length)}
-            onclick={() => selectLayer(layer.path)}
-            oncontextmenu={(event) => {
-              if (event.defaultPrevented) return;
-              event.preventDefault();
-              openContextMenu(event.currentTarget, layer.path, event);
-            }}
-          >
-            <Icon name={layer.icon} size={15} />
-            <span>{layer.label}</span>
-          </button>
-        {/each}
+        <LayerList
+          bind:this={layerList}
+          {layers}
+          {selected}
+          documentName={committed.name}
+          onSelect={selectLayers}
+          onRename={renameLayer}
+          onContext={openContextMenu}
+        />
         {#each mandalaPanels as layer (layer.key)}
           <button
             type="button"
@@ -1891,6 +1938,20 @@
           >
             {deleteRefusal}
           </small>{/if}
+        {#if renamable}
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            onclick={() => {
+              closeContextMenu(false);
+              void renameSelection();
+            }}
+          >
+            Rename
+            {#if prefs.shortcuts}<kbd>F2</kbd>{/if}
+          </button>
+        {/if}
         <button
           type="button"
           role="menuitem"
@@ -2165,7 +2226,7 @@
     align-items: center;
     gap: 7px;
     width: 100%;
-    padding: 5px 6px 5px calc(7px + var(--depth) * 9px);
+    padding: 5px 6px 5px 20px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -2179,12 +2240,6 @@
   }
   .layers button:hover {
     background: #ffffff10;
-  }
-
-  .layers button[aria-pressed="true"] {
-    background: #0003;
-    color: var(--vs-accent);
-    box-shadow: inset 3px 0 var(--vs-accent);
   }
   .document {
     display: flex;

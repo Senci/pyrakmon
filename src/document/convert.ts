@@ -1,3 +1,4 @@
+import { cleanName, uniqueName } from "./names";
 import { parseSVG, svgLength, svgTextLimit } from "./svg";
 
 export interface ConvertedSVG {
@@ -7,6 +8,7 @@ export interface ConvertedSVG {
 }
 
 const svgNS = "http://www.w3.org/2000/svg";
+const inkscapeNS = "http://www.inkscape.org/namespaces/inkscape";
 const elementLimit = 1500;
 const geometry: Readonly<Record<string, readonly string[]>> = {
   svg: ["width", "height", "viewBox", "preserveAspectRatio", "version"],
@@ -126,6 +128,9 @@ export function convertSVG(text: string): ConvertedSVG {
   const omitted = new Set<string>();
   const rules = readRules(source, omitted);
   let count = 0;
+  const names = new Set(
+    Array.from(source.querySelectorAll("[id]"), (node) => node.id),
+  );
 
   function make(name: string) {
     if (++count > elementLimit)
@@ -202,7 +207,13 @@ export function convertSVG(text: string): ConvertedSVG {
     }
 
     const next = make(geometry[name] && name !== "svg" ? name : "g");
-    if (node.id && !context.uses.length) next.id = node.id;
+    if (!context.uses.length) {
+      const label = cleanName(node.getAttributeNS(inkscapeNS, "label") ?? "");
+      // Layer names such as "Cut" say more than the generated "layer1".
+      if (label) next.id = uniqueName(label, names);
+      else if (node.id) next.id = node.id;
+      names.add(next.id);
+    }
     for (const key of geometry[name] ?? []) {
       const value = node.getAttribute(key);
       if (value !== null && name !== "svg") next.setAttribute(key, value);

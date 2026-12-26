@@ -57,6 +57,7 @@ const rows = [
     "redo",
     ["shift+z", "mod+shift+z", "mod+y"],
   ],
+  ["Edit", "F2", "Rename selection", "rename", ["F2"]],
   ["Edit", "Arrows", "Nudge selection or nodes (Shift: ×10)", "nudge", []],
   [
     "Edit",

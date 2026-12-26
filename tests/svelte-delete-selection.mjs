@@ -631,7 +631,7 @@ try {
     const mandalaLayer = '.layers button[title="Mandala"]';
     const deleteOne = '[role="menuitem"][aria-label="Remove generated shape"]';
     if (await run(`!!${query(openLeft)}`)) await clickAt(openLeft);
-    const seedLayer = `${mandalaLayer} + button`;
+    const seedLayer = '.layers .row:has(button[title="Mandala"]) + .row .layer';
     await clickAt(seedLayer, 0, "right");
     assert.match(
       await run(`${query('[role="menu"]')}.innerText`),

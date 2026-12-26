@@ -68,6 +68,11 @@ await withChromium(async (page) => {
     "each use becomes its own editable shape",
   );
   assert.equal(await attr("hole1", "fill"), "#0000ff");
+  assert.equal(
+    await run(`${query('.layers button[title="Cut"]')} !== null`),
+    true,
+    "Inkscape layer names survive",
+  );
   await click(button("Export SVG copy"));
   const exported = await page.download("inkscape-edited.svg");
   assert.doesNotMatch(exported, /style=|inkscape|sodipodi|<use|metadata/);
@@ -95,6 +100,10 @@ await withChromium(async (page) => {
     assert.match(text, /gradients/);
     assert.match(text, /text/);
     assert.equal(await markup(), before, "nothing changes before consent");
+    assert.equal(
+      await run("document.activeElement.textContent.trim()"),
+      "Open without it",
+    );
     await key("Escape");
     await frames();
     assert.equal(await filename(), "start.svg");

@@ -1298,7 +1298,7 @@ suite: try {
     };
     await openRail("left");
     const petalLayer =
-      '.layers button[title="Petal-seed"] + button[title="path"]';
+      '.layers .row:has(button[title="Petal-seed"]) + .row button[title="path"]';
     await pointerClick(petalLayer, true);
     assert.equal(await get(petalLayer, 'getAttribute("aria-pressed")'), "true");
     await openRail("right");

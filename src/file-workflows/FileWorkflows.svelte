@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy } from "svelte";
+  import { onDestroy, tick } from "svelte";
   import DocumentSize from "./DocumentSize.svelte";
   import LaserPrep from "./LaserPrep.svelte";
   import SvgPreflight from "./SvgPreflight.svelte";
@@ -60,6 +60,7 @@
       if (id !== importId || session.committed !== source) return;
       if (next.omitted.length) {
         partial = next;
+        await tick(); // The dialog focuses its first button only if it exists.
         partialDialog.showModal();
       } else openImport(next);
     } catch (error) {

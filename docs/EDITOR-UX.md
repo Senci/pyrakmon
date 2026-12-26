@@ -36,6 +36,7 @@
 - **Layers:** Ctrl/Cmd-click adds or removes a row, Shift-click selects a range. Arrow keys move between rows; Left and Right fold groups. F2 or a double-click renames an object. The eye button or Shift+H hides an object with `display="none"`; it stays in the file and in exports, and Select all skips it. The name is stored as the SVG `id`, so it survives export; spaces become hyphens and duplicates get a number.
 - **Position and size** in the Inspector use the document’s unit, measured from the artboard corner to the shape outline without its stroke. Fields accept a decimal comma and other units (`1in`). They apply to one object or the whole selection, as do Rotate 90° and Flip. Resizing scales the stroke too, like the canvas handles.
 - **Ctrl/Cmd+A** selects all top-level objects, or every node in Node mode.
+- **Delete** and Ctrl/Cmd+X act on the selected artwork unless a text field or dialog has focus, so they also work right after clicking a button.
 - **Ctrl/Cmd+C, X and V** use plain SVG text. Paste keeps position and physical size, also between documents with different scales. Copies of linked Mandalas become ordinary shapes; Cut refuses linked artwork.
 - **Ctrl/Cmd+S** downloads the editable project. **Ctrl/Cmd+Y** also redoes.
 - Fill, stroke, stroke width and swatches apply to the whole selection in one Undo step. Differing paint shows **Mixed**.

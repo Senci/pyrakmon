@@ -16,6 +16,7 @@ const chrome = spawn(
   "chromium",
   [
     "--headless",
+    "--disable-frame-rate-limit",
     "--disable-gpu",
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",

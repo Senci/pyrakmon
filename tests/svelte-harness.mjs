@@ -35,6 +35,8 @@ export async function withChromium(test) {
     "chromium",
     [
       "--headless",
+      // Headless frames can otherwise stall to one per second on a busy machine.
+      "--disable-frame-rate-limit",
       "--disable-gpu",
       "--remote-debugging-port=0",
       `--user-data-dir=${dir}`,

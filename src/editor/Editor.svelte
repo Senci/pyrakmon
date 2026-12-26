@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { flushSync, onMount, tick } from "svelte";
   import Canvas from "../canvas/Canvas.svelte";
   import { sampleArtwork } from "../canvas/artwork-sample";
   import {
@@ -129,7 +129,7 @@
   let recoveryProblem = "";
   if (prefs.recover) {
     try {
-      recovered = loadRecovery(localStorage);
+      recovered = loadRecovery([sessionStorage, localStorage]);
     } catch (error) {
       recoveryProblem = `Could not reopen your last artwork: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -275,13 +275,13 @@
     statusError = error;
   }
   const committed = $derived(session.committed);
-  let kept: DocumentSnapshot = startingSession.committed;
+  let kept: DocumentSnapshot | null = startingSession.committed;
   let keepFailed = false;
   /** Keep committed artwork for the next start; previews never count. */
   function keepWork() {
     if (!prefs.recover || kept === session.committed) return;
     try {
-      saveRecovery(localStorage, {
+      saveRecovery([sessionStorage, localStorage], {
         snapshot: session.committed,
         edited: hasUnexportedChanges,
       });
@@ -300,6 +300,8 @@
     if (!prefs.recover) {
       try {
         localStorage.removeItem(recoveryKey);
+        sessionStorage.removeItem(recoveryKey);
+        kept = null; // Turning it on again has to save the current artwork.
       } catch {
         /* storage optional */
       }
@@ -309,6 +311,18 @@
     const timer = setTimeout(keepWork, 400);
     return () => clearTimeout(timer);
   });
+  /** Typed values commit when focus leaves; unfinished previews do not. */
+  function leaveInspector() {
+    const field = document.activeElement;
+    if (
+      field instanceof HTMLInputElement &&
+      field.closest('[aria-label="Inspector"]')
+    ) {
+      field.blur();
+      flushSync();
+    }
+    inspector?.cancel();
+  }
   const root = $derived(readSnapshot(committed));
   const paths = $derived(
     selection ? (selectionPaths(committed, selection) ?? []) : [],
@@ -1835,7 +1849,7 @@
       role="presentation"
       ondragover={(event) => files.dragOver(event)}
       ondrop={(event) => files.dropSvg(event)}
-      onpointerdowncapture={() => inspector?.cancel()}
+      onpointerdowncapture={leaveInspector}
     >
       <Canvas
         bind:this={canvas}
@@ -1908,7 +1922,8 @@
     bind:this={files}
     {session}
     onSession={acceptDocument}
-    onSelect={(next) => (selection = next)}
+    onSelect={(next) =>
+      canvas?.select(selectionPaths(session.committed, next) ?? [])}
     onText={insertText}
     showControls={false}
     preflightBeforeExport={prefs.preflight}

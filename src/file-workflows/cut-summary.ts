@@ -1,9 +1,9 @@
 import { artworkBounds } from "../canvas/precision";
 import { editable } from "../canvas/scene";
 import type { ElementPath } from "../document/selection";
-import { artBox, curveText, parseCurve, unitsPx } from "../document/svg";
+import { artBox, curveText, unitsPx } from "../document/svg";
 import { unitSize } from "../document/units";
-import { shapePath } from "../geometry/svg-input";
+import { curveExtent, outlineOf, transformCurve } from "../geometry/outline";
 
 export interface ColorGroup {
   /** Canonical #rrggbb, "gradient", or null for shapes without a visible stroke. */
@@ -21,54 +21,34 @@ export interface CutSummary {
 
 const shapes = "path,rect,circle,ellipse,line,polyline,polygon";
 
-/** Length after transforms. Uneven scaling is measured along a fine polyline. */
-function outlineLength(shape: SVGGeometryElement, toArt: DOMMatrixReadOnly) {
-  const { node, factor } = enlarged(shape);
-  const length = node.getTotalLength() / factor;
-  if (!length) return 0;
-  const { a, b, c, d } = toArt;
-  const x = Math.hypot(a, b),
-    y = Math.hypot(c, d);
-  if (Math.abs(x - y) <= 1e-6 * x && Math.abs(a * c + b * d) <= 1e-6 * x * y)
-    return length * x;
-  const steps = Math.min(2000, Math.max(200, Math.ceil(length)));
-  let total = 0,
-    previous = node.getPointAtLength(0);
-  const step = (length * factor) / steps;
-  for (let i = 1; i <= steps; i++) {
-    const point = node.getPointAtLength(step * i);
-    const dx = point.x - previous.x,
-      dy = point.y - previous.y;
-    // Skip the pen-up jump between subpaths; it is longer than its arc length.
-    if (Math.hypot(dx, dy) <= step * 1.001)
-      total += Math.hypot(a * dx + c * dy, b * dx + d * dy);
-    previous = point;
-  }
-  return total / factor;
-}
-
 /**
- * Chromium flattens curves to a fixed tolerance in user units, so small holes
- * measure visibly short. Measure an enlarged copy of the outline instead.
+ * Outline length after transforms. Chromium flattens curves to a fixed tolerance
+ * in user units, so small holes would measure short: measure them enlarged.
  */
-function enlarged(shape: SVGGeometryElement) {
-  const { width, height } = shape.getBBox();
-  const size = Math.max(width, height);
-  if (!size || /^(?:line|poly)/.test(shape.localName))
-    return { node: shape, factor: 1 };
+function outlineLength(shape: SVGGeometryElement, toArt: DOMMatrixReadOnly) {
+  const curve = outlineOf(shape);
+  if (!curve) return shape.getTotalLength() * Math.hypot(toArt.a, toArt.b);
+  const placed = transformCurve(curve, toArt);
+  const box = curveExtent(placed);
+  const size = box && Math.max(box.right - box.left, box.bottom - box.top);
+  if (!size) return 0;
   const factor = 10_000 / size;
-  try {
-    const curve = parseCurve(shapePath(shape)).map(({ k, v }) => ({
-      k,
-      // An arc's rotation and flags don't scale.
-      v: v.map((n, i) => (k === "A" && i > 1 && i < 5 ? n : n * factor)),
-    }));
-    const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    node.setAttribute("d", curveText(curve));
-    return { node, factor };
-  } catch {
-    return { node: shape, factor: 1 }; // Such as lengths written with units.
-  }
+  const node = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  node.setAttribute(
+    "d",
+    curveText(
+      transformCurve(placed, {
+        a: factor,
+        b: 0,
+        c: 0,
+        d: factor,
+        // Near the origin, where coordinates keep their precision.
+        e: -box.left * factor,
+        f: -box.top * factor,
+      }),
+    ),
+  );
+  return node.getTotalLength() / factor;
 }
 
 /** Measure a detached copy in a hidden, inert host; the artwork is never touched. */
@@ -80,6 +60,8 @@ export function summarizeCuts(root: SVGSVGElement, physical: boolean) {
   const art = document.importNode(root, true);
   art.removeAttribute("id");
   for (const node of art.querySelectorAll("[id]")) node.removeAttribute("id");
+  // Percentages follow the viewBox, so an implied one has to be explicit here.
+  art.setAttribute("viewBox", artBox(root).join(" "));
   art.setAttribute("width", "1000");
   art.setAttribute("height", "1000");
   host.append(art);
@@ -103,7 +85,8 @@ export function summarizeCuts(root: SVGSVGElement, physical: boolean) {
       const stroked =
         style.stroke !== "none" &&
         Number.parseFloat(style.strokeWidth) > 0 &&
-        Number.parseFloat(style.strokeOpacity) > 0;
+        Number.parseFloat(style.strokeOpacity) > 0 &&
+        !/^rgba\(.*, 0\)$/.test(style.stroke);
       if (!stroked && style.fill === "none") continue;
       const color = stroked
         ? style.stroke.startsWith("url(")

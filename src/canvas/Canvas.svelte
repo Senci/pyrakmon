@@ -526,20 +526,29 @@
     remembered.set(session.committed, selection);
   }
   /** Last nudge result. A run of nudges on one selection is a single undo step. */
-  let nudged: DocumentSnapshot | null = null;
+  let nudged: {
+    snapshot: DocumentSnapshot;
+    selection: SnapshotSelection | null;
+  } | null = null;
   function commitNudge(root: SVGSVGElement, restore: () => void) {
     const next = snapshotSVG(session.committed.name, root);
+    const before = session.history.at(-1);
     session =
-      nudged === session.committed && session.history.length
+      nudged?.snapshot === session.committed &&
+      nudged.selection === selection &&
+      session.history.length
         ? amendDocument(session, next)
         : commitDocument(session, next);
+    // Nudged back to the start: that step is gone, so the next one is new.
+    const undone = !session.history.length || session.committed === before;
     restore();
-    nudged = session.committed;
+    nudged = undone ? null : { snapshot: session.committed, selection };
   }
   /** Move the selection along the document axes, in SVG user units. */
   export function nudge(dx: number, dy: number) {
     if (tool === "node") return nudgeNode(dx, dy);
-    const paths = selected;
+    const paths = selected.filter((path) => !isHidden(committedArt, path));
+    const kept = selected;
     if (
       gesture ||
       session.draft ||
@@ -550,7 +559,7 @@
       return false;
     const root = readSnapshot(session.committed);
     if (!movePaths(root, paths, () => ({ x: dx, y: dy }))) return false;
-    commitNudge(root, () => setSelection(paths));
+    commitNudge(root, () => setSelection(kept));
     return true;
   }
   export function selectAll() {
@@ -758,7 +767,9 @@
       return;
     }
     if (space || temporaryPan) {
-      const objects = selected.filter((path) => path.length);
+      const objects = selected.filter(
+        (path) => path.length && !isHidden(committedArt, path),
+      );
       if (tool === "pen" || !objects.length) startPan(e);
       else if (!session.draft) startMove(e, objects);
       return;
@@ -1425,11 +1436,13 @@
   }
   function startMove(
     e: PointerEvent,
-    paths: readonly ElementPath[],
+    selection: readonly ElementPath[],
     hit?: ElementPath,
     onClick?: () => void,
   ) {
     let moved = false;
+    // Hidden artwork stays put, though it remains selected.
+    const paths = selection.filter((path) => !isHidden(committedArt, path));
     const origin = client(e);
     const artworkToScreen = graphic.getScreenCTM();
     const fromScreen = inverse(graphic);

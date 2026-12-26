@@ -75,6 +75,29 @@ await withChromium(async (page) => {
   await reload();
   assert.equal(await markup(), opened, "undone work isn't resurrected");
 
+  // Another tab replaces only the shared copy, which a new tab opens.
+  const shared = await run(`localStorage.getItem('${recoveryKey}')`);
+  const other = shared.replaceAll("plate.svg", "other.svg");
+  await run(`localStorage.setItem('${recoveryKey}',${JSON.stringify(other)})`);
+  await reload();
+  assert.equal(await filename(), "plate.svg", "a reload keeps this tab's work");
+  await run(
+    `sessionStorage.removeItem('${recoveryKey}');localStorage.setItem('${recoveryKey}',${JSON.stringify(other)})`,
+  );
+  await reload();
+  assert.equal(
+    await filename(),
+    "other.svg",
+    "a new tab opens the latest work",
+  );
+  await drop("plate.svg", plate);
+  await key("Escape");
+  if (await run(`!!${query('dialog[aria-label="Unsaved SVG edits"][open]')}`))
+    await run(
+      `Array.from(document.querySelectorAll('dialog[open] button')).find(n=>/Discard/.test(n.textContent)).click()`,
+    );
+  await page.delay(600);
+
   // A full or blocked store must not lose work silently.
   await run(
     `Storage.prototype.setItem=()=>{throw new DOMException('full','QuotaExceededError')};true`,
@@ -93,7 +116,7 @@ await withChromium(async (page) => {
   assert.ok(page.dialogs.includes("beforeunload"));
 
   await run(
-    `localStorage.setItem('${recoveryKey}','{"edited":true,"project":"{}"}')`,
+    `sessionStorage.removeItem('${recoveryKey}');localStorage.setItem('${recoveryKey}','{"edited":true,"project":"{}"}')`,
   );
   await reload();
   assert.equal(
@@ -104,21 +127,45 @@ await withChromium(async (page) => {
   assert.match(await status(), /Could not reopen/);
 });
 
-await withChromium(async ({ open, reload, run, click, markup, key, drag }) => {
-  await open();
-  const fresh = await markup();
-  await click(button("Settings"));
-  await run(
-    `Array.from(document.querySelectorAll('dialog[open] label')).find(n=>n.textContent.includes('Reopen last artwork')).querySelector('input').click()`,
-  );
-  await key("Escape");
-  await key("4");
-  await drag([560, 300], [640, 380]);
-  assert.notEqual(await markup(), fresh);
-  await reload();
-  assert.equal(await markup(), fresh, "the setting turns recovery off");
-  assert.equal(await run(`localStorage.getItem('${recoveryKey}')`), null);
-});
+await withChromium(
+  async ({ open, reload, run, click, markup, key, drag, delay }) => {
+    await open();
+    const fresh = await markup();
+    await click(button("Settings"));
+    await run(
+      `Array.from(document.querySelectorAll('dialog[open] label')).find(n=>n.textContent.includes('Reopen last artwork')).querySelector('input').click()`,
+    );
+    await key("Escape");
+    await key("4");
+    await drag([560, 300], [640, 380]);
+    assert.notEqual(await markup(), fresh);
+    await reload();
+    assert.equal(await markup(), fresh, "the setting turns recovery off");
+    assert.equal(await run(`localStorage.getItem('${recoveryKey}')`), null);
+
+    // Off and on again must save the artwork that is already open.
+    const toggle = async () => {
+      await click(button("Settings"));
+      await run(
+        `Array.from(document.querySelectorAll('dialog[open] label')).find(n=>n.textContent.includes('Reopen last artwork')).querySelector('input').click()`,
+      );
+      await key("Escape");
+    };
+    await toggle();
+    await key("4");
+    await drag([560, 300], [640, 380]);
+    const edited = await markup();
+    await delay(600);
+    await toggle();
+    await toggle();
+    await reload();
+    assert.equal(
+      await markup(),
+      edited,
+      "turning it on again saves right away",
+    );
+  },
+);
 
 // Hermes unmounts the route on navigation, without any page lifecycle event.
 const plugin = await readFile("build/pyrakmon/hermes/plugin.js");

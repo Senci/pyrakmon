@@ -44,12 +44,21 @@
   let list: HTMLElement;
   /** Keyed by name where there is one: paths shift when siblings change. */
   const folded = new SvelteSet<string>();
-  const foldKey = (layer: Layer) => layer.name || layer.key;
+  const names = $derived.by(() => {
+    const count: Record<string, number> = Object.create(null);
+    for (const { name } of layers)
+      if (name) count[name] = (count[name] ?? 0) + 1;
+    return count;
+  });
+  const foldKey = ({ name, key }: Layer) =>
+    name && names[name] === 1 ? name : key;
   let anchor: string | null = null;
   let renaming = $state<string | null>(null);
 
+  // Derived, so that edits to the same document do not count as another one.
+  const openDocument = $derived(documentName);
   $effect(() => {
-    void documentName;
+    void openDocument;
     folded.clear();
     anchor = null;
     renaming = null;
@@ -122,10 +131,11 @@
     input?.select();
   }
 
-  async function finish(layer: Layer, name: string | null) {
+  async function finish(layer: Layer, name: string | null, refocus = true) {
     if (renaming !== layer.key) return;
     renaming = null;
     if (name !== null && name.trim() !== layer.name) onRename(layer.path, name);
+    if (!refocus) return; // Clicking elsewhere already chose the next focus.
     await tick();
     rowElement(layer.key)?.focus({ preventScroll: true });
   }
@@ -142,7 +152,11 @@
     } else if (event.key === "ArrowRight") fold(layer, false);
     else if (event.key === "ArrowLeft") fold(layer, true);
     else if (event.key === "F2") void rename(layer.path);
-    else if (event.key === "H" && layer.hidden !== null)
+    else if (
+      event.shiftKey &&
+      event.key.toLowerCase() === "h" &&
+      layer.hidden !== null
+    )
       onHide(layer.path, !layer.hidden);
     else return;
     event.preventDefault();
@@ -172,9 +186,10 @@
         <input
           aria-label={`Name of ${layer.label}`}
           value={layer.name}
-          onblur={(event) => finish(layer, event.currentTarget.value)}
+          onblur={(event) => finish(layer, event.currentTarget.value, false)}
           onkeydown={(event) => {
             event.stopPropagation();
+            if (event.isComposing) return;
             if (event.key === "Enter")
               void finish(layer, event.currentTarget.value);
             else if (event.key === "Escape") void finish(layer, null);

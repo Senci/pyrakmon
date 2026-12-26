@@ -385,7 +385,7 @@ function parseGcode(text) {
 }
 
 const pathArity = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
-function parseCurve(d) {
+function parseCurve(d, limit = 600) {
   const out = [],
     number = /[+-]?(?:\d*\.\d+|\d+\.?)(?:e[+-]?\d+)?/iy;
   let i = 0,
@@ -481,7 +481,7 @@ function parseCurve(d) {
     }
     previous = k;
     out.push({ k: k2, v: p });
-    if (out.length > 600)
+    if (out.length > limit)
       throw Error("Node editing supports up to 600 path segments.");
   }
   return out;

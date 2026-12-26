@@ -1,5 +1,11 @@
 import type { ElementPath } from "../document/selection";
 import { nodeAt } from "../document/svg";
+import {
+  curveExtent,
+  outlineOf,
+  transformCurve,
+  type Extent,
+} from "../geometry/outline";
 import { graphics, inverse, project, rounded, type Point } from "./scene";
 
 export const gridStep = 10;
@@ -21,9 +27,12 @@ export type SelectionBounds = Readonly<{
   height: number;
 }>;
 
-type Bounds = { left: number; top: number; right: number; bottom: number };
+type Bounds = Extent;
 
-/** Project SVG geometry boxes, excluding stroke, effects and editor overlays. */
+/**
+ * Tight page-axis boxes around the visible outlines, excluding strokes, effects
+ * and editor overlays. A rotated local box would be larger than its shape.
+ */
 export function artworkBounds(
   root: SVGSVGElement,
   paths: readonly ElementPath[],
@@ -33,25 +42,48 @@ export function artworkBounds(
   const bounds: Bounds[] = [];
   for (const path of paths) {
     const node = graphics(root, path);
-    const toScreen = node?.getScreenCTM();
-    if (!node || !toScreen || !node.checkVisibility()) return null;
-    const box = node.getBBox();
-    const matrix = fromScreen.multiply(toScreen);
-    const points = [
-      project(matrix, { x: box.x, y: box.y }),
-      project(matrix, { x: box.x + box.width, y: box.y }),
-      project(matrix, { x: box.x, y: box.y + box.height }),
-      project(matrix, { x: box.x + box.width, y: box.y + box.height }),
-    ];
-    if (points.some(({ x, y }) => !Number.isFinite(x) || !Number.isFinite(y)))
-      return null;
-    bounds.push(
-      envelope(
-        points.map(({ x, y }) => ({ left: x, right: x, top: y, bottom: y })),
-      ),
-    );
+    if (!node?.checkVisibility()) return null;
+    const leaves =
+      node instanceof SVGGeometryElement
+        ? [node]
+        : Array.from(
+            node.querySelectorAll<SVGGeometryElement>(
+              "path,rect,circle,ellipse,line,polyline,polygon",
+            ),
+          );
+    const boxes: Bounds[] = [];
+    for (const leaf of leaves) {
+      const toScreen = leaf.getScreenCTM();
+      if (!toScreen || (leaf !== node && !leaf.checkVisibility())) continue;
+      const box = leafBounds(leaf, fromScreen.multiply(toScreen));
+      if (box && Object.values(box).every(Number.isFinite)) boxes.push(box);
+    }
+    if (!boxes.length) return null;
+    bounds.push(envelope(boxes));
   }
   return bounds;
+}
+
+function leafBounds(leaf: SVGGeometryElement, matrix: DOMMatrixReadOnly) {
+  const { a, b, c, d } = matrix;
+  const tilt = 1e-9 * Math.max(...[a, b, c, d].map(Math.abs));
+  const upright =
+    Math.max(Math.abs(b), Math.abs(c)) <= tilt ||
+    Math.max(Math.abs(a), Math.abs(d)) <= tilt;
+  const curve = upright ? null : outlineOf(leaf);
+  if (curve) return curveExtent(transformCurve(curve, matrix));
+  const box = leaf.getBBox();
+  return envelope(
+    [
+      [box.x, box.y],
+      [box.x + box.width, box.y],
+      [box.x, box.y + box.height],
+      [box.x + box.width, box.y + box.height],
+    ].map(([x, y]) => {
+      const p = project(matrix, { x, y });
+      return { left: p.x, right: p.x, top: p.y, bottom: p.y };
+    }),
+  );
 }
 
 export function envelope(boxes: readonly Bounds[]): Bounds {

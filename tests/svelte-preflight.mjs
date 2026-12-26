@@ -90,6 +90,40 @@ await withChromium(async (page) => {
   assert.ok(Math.abs(ellipse - exact) < 0.1, `ellipse: ${ellipse} ${exact}`);
   await run(`${query(dialog)}.close()`);
 
+  // Many outlines in one path, scaled unevenly: every subpath counts.
+  const ellipsePerimeter = (a, b) => {
+    const h = ((a - b) / (a + b)) ** 2;
+    return Math.PI * (a + b) * (1 + (3 * h) / (10 + Math.sqrt(4 - 3 * h)));
+  };
+  const circles = Array.from(
+    { length: 200 },
+    (_, i) =>
+      `M${(i % 20) * 4} ${Math.floor(i / 20) * 4 + 2}a1 1 0 0 1 2 0a1 1 0 0 1-2 0z`,
+  ).join("");
+  const lines = Array.from({ length: 300 }, (_, i) => `M${i / 4} 0V1`).join("");
+  await drop(
+    "uneven.svg",
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100" fill="none"><path transform="scale(1 2)" stroke="#111111" d="${circles}"/><path transform="scale(1 2)" stroke="#222222" d="${lines}"/><rect width="9" height="9" stroke="transparent" fill="red"/></svg>`,
+  );
+  await openPreflight();
+  const uneven = await colors();
+  assert.equal(uneven.length, 3);
+  const [round, straight] = uneven.map((text) =>
+    Number(text.match(/· ([\d.]+) mm/)[1]),
+  );
+  const target = 200 * ellipsePerimeter(1, 2);
+  assert.ok(Math.abs(round - target) < 0.5, `${round} instead of ${target}`);
+  assert.equal(straight, 600);
+  assert.match(uneven[2], /^No stroke, fill only/, "transparent is no cut");
+  await run(`${query(dialog)}.close()`);
+  await drop(
+    "percent.svg",
+    `<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm"><rect width="100%" height="100%" fill="none" stroke="red"/></svg>`,
+  );
+  await openPreflight();
+  assert.deepEqual(await colors(), ["#ff0000 1 shape · 400.0 mm"]);
+  await run(`${query(dialog)}.close()`);
+
   // Generated copies count, and lead to their editable Mandala.
   await click(button("Samples"));
   await run(

@@ -338,6 +338,37 @@ try {
         })
         .click({ timeout: 10000 });
       await stage.locator(".paper #Tag").waitFor({ state: "attached" });
+      // Foreign SVG needs the style frame, which the host's CSP must allow.
+      await stage.evaluate((element) => {
+        const data = new DataTransfer();
+        data.setData(
+          "text/plain",
+          `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120"><style>@layer a{.k{fill:red}} .k{stroke:oklch(60% .2 30);stroke-width:calc(1px + 1px)}</style><defs><linearGradient id="g"><stop stop-color="#123456"/></linearGradient></defs><rect id="styled" class="k" width="9" height="9"/><rect id="inline" style="fill:url(#g);width:7px;height:5px"/></svg>`,
+        );
+        element.focus();
+        element.dispatchEvent(
+          new ClipboardEvent("paste", {
+            bubbles: true,
+            cancelable: true,
+            clipboardData: data,
+          }),
+        );
+      });
+      await stage.locator(".paper #styled").waitFor({ state: "attached" });
+      assert.deepEqual(
+        await stage.evaluate((element) => {
+          const read = (id, ...names) =>
+            names.map((name) =>
+              element.querySelector(`.paper #${id}`).getAttribute(name),
+            );
+          return [
+            ...read("styled", "fill", "stroke-width"),
+            ...read("inline", "width", "height", "fill"),
+          ];
+        }),
+        ["#ff0000", "2", "7", "5", "url(#gradient)"],
+        "style sheets and inline styles resolve inside Hermes",
+      );
       const pasted = await markup();
       await page.keyboard.press("Control+s");
       let project;
@@ -358,7 +389,7 @@ try {
       assert.equal(await markup(), pasted, "window reload keeps the artwork");
       assert.deepEqual(errors, []);
       console.log(
-        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo, nudge, clipboard, text from a font file, project save, and recovery across remount and reload",
+        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo, nudge, clipboard, text from a font file, styled SVG import, project save, and recovery across remount and reload",
       );
     }
   } else if (curve) {

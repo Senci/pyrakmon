@@ -55,6 +55,7 @@ try {
     [
       "chromium",
       "--headless",
+      "--disable-frame-rate-limit",
       "--disable-gpu",
       "--no-first-run",
       `--user-data-dir=${profile}`,

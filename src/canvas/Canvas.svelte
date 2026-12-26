@@ -23,6 +23,7 @@
     artBox,
     curveText,
     dragCurve,
+    elementCount,
     nodeAt,
     parseCurve,
     readSnapshot,
@@ -38,6 +39,7 @@
     editable,
     graphics,
     inverse,
+    isHidden,
     key,
     nearbyStroke,
     prefix,
@@ -64,9 +66,11 @@
     envelope,
     gridStep,
     layoutOffsets,
+    prependTransform,
     snapPoint,
     translate,
     type LayoutOperation,
+    type SelectionBounds,
   } from "./precision";
 
   import {
@@ -94,6 +98,8 @@
   interface Props {
     session: DocumentSession;
     selection?: SnapshotSelection | null;
+    /** Output: the selection's geometry box in user units from the artboard corner. */
+    bounds?: SelectionBounds | null;
     tool?: "select" | "node" | "hand" | "rect" | "ellipse" | "pen";
     grid?: boolean;
     snapToGrid?: boolean;
@@ -122,6 +128,7 @@
   let {
     session = $bindable(),
     selection = $bindable(null),
+    bounds = $bindable(null),
     tool = $bindable("select"),
     grid = true,
     snapToGrid = false,
@@ -320,6 +327,7 @@
     if (!graphic || !overlay) return;
     // Viewport and visible geometry can change without altering selection paths.
     void [visible, scale, pan, centerX, centerY, width, height];
+    bounds = measureSelection();
     const m = inverse(overlay);
     const artworkMatrix = snapToGrid && graphic.getScreenCTM();
     gridMap = m && artworkMatrix ? m.multiply(artworkMatrix) : null;
@@ -348,6 +356,18 @@
           )
         : null;
   });
+  function measureSelection(): SelectionBounds | null {
+    if (!selected.length || selected.some((path) => !path.length)) return null;
+    const measured = artworkBounds(boundsArtwork(), selected);
+    if (!measured) return null;
+    const { left, top, right, bottom } = envelope(measured);
+    return {
+      x: left - artX,
+      y: top - artY,
+      width: right - left,
+      height: bottom - top,
+    };
+  }
   function foreignDraft() {
     return !!session.draft && session.draft.token !== gesture?.token;
   }
@@ -509,20 +529,29 @@
     remembered.set(session.committed, selection);
   }
   /** Last nudge result. A run of nudges on one selection is a single undo step. */
-  let nudged: DocumentSnapshot | null = null;
+  let nudged: {
+    snapshot: DocumentSnapshot;
+    selection: SnapshotSelection | null;
+  } | null = null;
   function commitNudge(root: SVGSVGElement, restore: () => void) {
     const next = snapshotSVG(session.committed.name, root);
+    const before = session.history.at(-1);
     session =
-      nudged === session.committed && session.history.length
+      nudged?.snapshot === session.committed &&
+      nudged.selection === selection &&
+      session.history.length
         ? amendDocument(session, next)
         : commitDocument(session, next);
+    // Nudged back to the start: that step is gone, so the next one is new.
+    const undone = !session.history.length || session.committed === before;
     restore();
-    nudged = session.committed;
+    nudged = undone ? null : { snapshot: session.committed, selection };
   }
   /** Move the selection along the document axes, in SVG user units. */
   export function nudge(dx: number, dy: number) {
     if (tool === "node") return nudgeNode(dx, dy);
-    const paths = selected;
+    const paths = selected.filter((path) => !isHidden(committedArt, path));
+    const kept = selected;
     if (
       gesture ||
       session.draft ||
@@ -533,7 +562,7 @@
       return false;
     const root = readSnapshot(session.committed);
     if (!movePaths(root, paths, () => ({ x: dx, y: dy }))) return false;
-    commitNudge(root, () => setSelection(paths));
+    commitNudge(root, () => setSelection(kept));
     return true;
   }
   export function selectAll() {
@@ -546,7 +575,7 @@
       return true;
     }
     const paths = Array.from(committedArt.children, (_, i) => [i]).filter(
-      (path) => editable(committedArt, path),
+      (path) => editable(committedArt, path) && !isHidden(committedArt, path),
     );
     if (!paths.length) return false;
     if (tool !== "select") tool = "select";
@@ -560,7 +589,8 @@
     offset: (index: number) => Point,
   ) {
     const toScreen = graphic.getScreenCTM();
-    if (!toScreen) return null;
+    // Hidden artwork has no measurable coordinates, and nobody sees it move.
+    if (!toScreen || paths.some((path) => isHidden(root, path))) return null;
     let changed = false;
     for (const [i, path] of paths.entries()) {
       const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
@@ -575,6 +605,40 @@
     }
     if (changed) regenerate(root, paths);
     return changed;
+  }
+  /** Apply one document-space transform to the selection, in one undo step. */
+  export function transformSelection(map: DOMMatrixReadOnly) {
+    if (gesture || session.draft) return "Finish the current edit first.";
+    const toScreen = graphic.getScreenCTM();
+    const paths = selected;
+    if (!toScreen || !paths.length || paths.some((path) => !path.length))
+      return "Select objects to transform.";
+    const root = readSnapshot(session.committed);
+    if (paths.some((path) => isHidden(root, path)))
+      return "Show the hidden objects first.";
+    let changed = false;
+    for (const path of paths) {
+      const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
+      if (!fromScreen)
+        return "Cannot transform objects in a collapsed coordinate system.";
+      // Chromium's CTMs are SVGMatrix objects, which can't multiply a DOMMatrix.
+      const { a, b, c, d, e, f } = fromScreen.multiply(toScreen);
+      const toParent = new DOMMatrix([a, b, c, d, e, f]);
+      changed =
+        prependTransform(
+          root,
+          path,
+          toParent.multiply(map).multiply(toParent.inverse()),
+        ) || changed;
+    }
+    if (!changed) return null;
+    regenerate(root, paths);
+    session = commitDocument(
+      session,
+      snapshotSVG(session.committed.name, root),
+    );
+    setSelection(paths);
+    return null;
   }
   export function isGestureActive() {
     return gesture !== null;
@@ -706,7 +770,9 @@
       return;
     }
     if (space || temporaryPan) {
-      const objects = selected.filter((path) => path.length);
+      const objects = selected.filter(
+        (path) => path.length && !isHidden(committedArt, path),
+      );
       if (tool === "pen" || !objects.length) startPan(e);
       else if (!session.draft) startMove(e, objects);
       return;
@@ -1255,7 +1321,7 @@
         return;
       }
     }
-    if (!before && graphic.querySelectorAll("*").length >= 1500) {
+    if (!before && elementCount(graphic) >= 1500) {
       report("This editor supports up to 1,500 elements.");
       return;
     }
@@ -1316,7 +1382,7 @@
   function startDraw(e: PointerEvent, kind: "rect" | "ellipse") {
     const m = inverse(graphic);
     if (!m) return;
-    if (graphic.querySelectorAll("*").length >= 1500) {
+    if (elementCount(graphic) >= 1500) {
       report("This editor supports up to 1,500 elements.");
       return;
     }
@@ -1373,11 +1439,13 @@
   }
   function startMove(
     e: PointerEvent,
-    paths: readonly ElementPath[],
+    selection: readonly ElementPath[],
     hit?: ElementPath,
     onClick?: () => void,
   ) {
     let moved = false;
+    // Hidden artwork stays put, though it remains selected.
+    const paths = selection.filter((path) => !isHidden(committedArt, path));
     const origin = client(e);
     const artworkToScreen = graphic.getScreenCTM();
     const fromScreen = inverse(graphic);

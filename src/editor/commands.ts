@@ -26,6 +26,7 @@ const rows = [
     ([id, name, , key]) =>
       ["Tools", key, name, id, [key.toLowerCase()]] as const,
   ),
+  ["Tools", "Shift T", "Add text", "text", ["shift+t"]],
   ["Navigate", "Q / W", "Previous / next object or node", "step", ["q", "w"]],
   [
     "Navigate",
@@ -57,6 +58,8 @@ const rows = [
     "redo",
     ["shift+z", "mod+shift+z", "mod+y"],
   ],
+  ["Edit", "F2", "Rename selection", "rename", ["F2"]],
+  ["Edit", "Shift H", "Hide / show selection", "hide", ["shift+h"]],
   ["Edit", "Arrows", "Nudge selection or nodes (Shift: ×10)", "nudge", []],
   [
     "Edit",

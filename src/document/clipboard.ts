@@ -1,3 +1,4 @@
+import { copyGradients, mergeGradients } from "./gradients";
 import { inheritedPaint, shapes, uniqueIds } from "./object-edits";
 import { bindSelection, type ElementPath } from "./selection";
 import {
@@ -5,6 +6,9 @@ import {
   type DocumentSession,
   type DocumentSnapshot,
 } from "./session";
+import { svgAffine } from "../geometry/svg-input";
+import { fitBox, openSVG, userLength } from "./convert";
+import { unitSize } from "./units";
 import {
   artBox,
   exportSVG,
@@ -31,8 +35,64 @@ const initialPaint: Record<string, string> = {
   "stroke-dashoffset": "0",
 };
 
-export const looksLikeSvg = (text: string) =>
-  /^\s*(?:<\?xml[^>]*>\s*)?(?:<!--[\s\S]*?-->\s*)*<svg[\s>]/i.test(text);
+export function looksLikeSvg(text: string) {
+  let rest = text.trimStart().replace(/^<\?xml[^>]*>/i, "");
+  for (;;) {
+    rest = rest.trimStart();
+    const comment = rest.startsWith("<!--");
+    if (!comment && !/^<!DOCTYPE/i.test(rest)) return /^<svg[\s>]/i.test(rest);
+    const end = rest.indexOf(comment ? "-->" : ">");
+    if (end < 0) return false;
+    rest = rest.slice(end + (comment ? 3 : 1));
+  }
+}
+
+const pageAttributes = [
+  "width",
+  "height",
+  "viewBox",
+  "preserveAspectRatio",
+  "transform",
+];
+const samePage = (a: Element, b: Element) =>
+  pageAttributes.every((key) => a.getAttribute(key) === b.getAttribute(key));
+
+/** From the user space of a root's children to CSS pixels on its page. */
+function pageMatrix(root: SVGSVGElement) {
+  const box = artBox(root);
+  const unit = unitSize(root);
+  const size = (key: string, fallback: number) => {
+    const length = svgLength(root.getAttribute(key));
+    return length ? length.value * unitsPx[length.unit] : fallback;
+  };
+  const [scaleX, scaleY, x, y] = fitBox(
+    box,
+    size("width", box[2] * unit),
+    size("height", box[3] * unit),
+    root.getAttribute("preserveAspectRatio"),
+  );
+  return new DOMMatrix([scaleX, 0, 0, scaleY, x, y]).multiply(
+    new DOMMatrix([...svgAffine(root.getAttribute("transform") ?? "")]),
+  );
+}
+
+/** Percentages would follow the other page, so they become numbers. */
+function fixPercentages(items: readonly Element[], page: SVGSVGElement) {
+  const [, , width, height] = artBox(page);
+  for (const item of items)
+    for (const node of [item, ...item.querySelectorAll("*")])
+      for (const { name, value } of Array.from(node.attributes))
+        if (
+          value.trim().endsWith("%") &&
+          /^(?:[xy][12]?|c[xy]|r[xy]?|width|height|stroke-width|stroke-dashoffset)$/.test(
+            name,
+          )
+        )
+          node.setAttribute(
+            name,
+            String(userLength(name, value, { width, height })),
+          );
+}
 
 /**
  * Plain SVG text for the selection. Parent groups come along as empty shells, so
@@ -64,29 +124,16 @@ export function copyArtwork(
   };
   for (const node of nodes)
     shellOf(node.parentElement!).append(node.cloneNode(true));
+  copyGradients(root, out);
   return exportSVG(out);
-}
-
-/** CSS pixels per user unit, or 1 when the root has no physical size. */
-function unitSize(root: SVGSVGElement) {
-  const [, , width, height] = artBox(root);
-  const sizes = [
-    [root.getAttribute("width"), width],
-    [root.getAttribute("height"), height],
-  ].flatMap(([raw, units]) => {
-    const length = svgLength(raw as string | null);
-    return length
-      ? [(length.value * unitsPx[length.unit]) / (units as number)]
-      : [];
-  });
-  return sizes.length ? Math.min(...sizes) : 1;
 }
 
 /** Paste at the same physical place and size, as one validated undo step. */
 export function pasteArtwork(session: DocumentSession, text: string) {
   if (session.draft) throw Error("Finish the active edit first.");
-  const source = parseSVG(text);
+  const { root: source, omitted } = openSVG(text);
   const root = readSnapshot(session.committed);
+  mergeGradients(source, root);
   const items = Array.from(source.children)
     .filter((node) => shapes.has(node.localName))
     .map((node) => root.ownerDocument.importNode(node, true));
@@ -95,25 +142,29 @@ export function pasteArtwork(session: DocumentSession, text: string) {
 
   const paint = [...inheritedPaint, "opacity"].flatMap((name) => {
     const own = source.getAttribute(name);
-    const outer = name === "opacity" ? null : root.getAttribute(name);
-    if (own === outer) return [];
-    return [[name, own ?? initialPaint[name]]];
+    if (own === root.getAttribute(name)) return [];
+    // A page's own opacity already applies to everything pasted into it.
+    const value = own ?? initialPaint[name];
+    return value === undefined ? [] : [[name, value]];
   });
-  const scale = unitSize(source) / unitSize(root);
-  const [fromX, fromY] = artBox(source),
-    [toX, toY] = artBox(root);
-  const round = (value: number) => Number(value.toFixed(7));
-  const x = round(toX - fromX * scale),
-    y = round(toY - fromY * scale);
+  let transform = "";
+  if (!samePage(source, root)) {
+    fixPercentages(items, source);
+    const map = pageMatrix(root).inverse().multiply(pageMatrix(source));
+    const parts = [map.a, map.b, map.c, map.d, map.e, map.f].map((n) =>
+      Math.abs(n) < 1e-9 ? 0 : Number(n.toPrecision(10)),
+    );
+    if (!parts.every(Number.isFinite))
+      throw Error("The clipboard SVG has an unusable page size.");
+    const [a, b, c, d, e, f] = parts;
+    if (b || c || a !== d) transform = `matrix(${parts.join(" ")})`;
+    else if (a !== 1 || e || f) transform = `translate(${e} ${f}) scale(${a})`;
+  }
   let added: Element[] = items;
-  if (paint.length || round(scale) !== 1 || x || y) {
+  if (paint.length || transform) {
     const group = root.ownerDocument.createElementNS(root.namespaceURI, "g");
     for (const [name, value] of paint) group.setAttribute(name, value);
-    if (round(scale) !== 1 || x || y)
-      group.setAttribute(
-        "transform",
-        `translate(${x} ${y}) scale(${round(scale)})`,
-      );
+    if (transform) group.setAttribute("transform", transform);
     group.append(...items);
     added = [group];
   }
@@ -131,5 +182,6 @@ export function pasteArtwork(session: DocumentSession, text: string) {
       added.map((_, i) => [first + i]),
     ),
     count: items.length,
+    omitted,
   };
 }

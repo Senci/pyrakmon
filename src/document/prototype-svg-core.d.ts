@@ -37,7 +37,7 @@ declare module "virtual:vector-svg-core" {
     text: string,
     projectAttribute: (node: Element, attribute: Attr) => boolean,
   ): SVGSVGElement;
-  export function parseCurve(d: string): CurveSegment[];
+  export function parseCurve(d: string, limit?: number): CurveSegment[];
   export function curveText(curve: readonly CurveSegment[]): string;
   export function dragCurve(
     curve: readonly CurveSegment[],

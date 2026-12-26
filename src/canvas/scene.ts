@@ -241,6 +241,11 @@ export function regenerate(root: SVGSVGElement, paths: readonly ElementPath[]) {
   }
 }
 
+/** Hidden itself or through a parent group. */
+export function isHidden(root: SVGSVGElement, path: ElementPath) {
+  return !!nodeAt(root, path)?.closest('[display="none"]');
+}
+
 export function editable(root: SVGSVGElement, path: ElementPath) {
   const node = nodeAt(root, path);
   const group = patternPath(root, path);

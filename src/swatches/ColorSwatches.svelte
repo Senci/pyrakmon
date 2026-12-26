@@ -8,6 +8,7 @@
     type ColorModel,
   } from "./color";
   import type { ArtworkPaintPick, Paint, PaintTarget } from "./paint";
+  import { gradientId } from "../document/gradients";
   import CmykConversion from "./cmyk/CmykConversion.svelte";
   import type { Conversion } from "./cmyk/convert";
   import type { PaletteRename } from "./global";
@@ -514,7 +515,7 @@
       <small>{reason}</small>
     {:else}
       <small class="literal">
-        {`${current.literal ?? `Inherited/default: ${current.value}`} · paint opacity ${current.opacity}`}
+        {`${gradientId(current.value) ? "Gradient" : (current.literal ?? `Inherited/default: ${current.value}`)} · paint opacity ${current.opacity}`}
       </small>
     {/if}
     <label>

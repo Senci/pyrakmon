@@ -2,7 +2,7 @@
 
 ![Pyrakmon: SVG drawing in Hermes Desktop](docs/assets/cover.png)
 
-An SVG drawing and laser-preparation workspace in the Hermes Desktop sidebar. Draw and edit shapes, Bézier paths and linked mandalas in real units, then export a clean SVG at the same physical size.
+An SVG drawing and laser-preparation workspace in the Hermes Desktop sidebar. Draw and edit shapes, text, gradients, Bézier paths and linked mandalas in real units, open SVGs from Inkscape or Illustrator, then export a clean SVG at the same physical size.
 
 ![The editor with the Curled Interlace sample](docs/assets/editor.png)
 
@@ -60,6 +60,7 @@ It uses only the public plugin SDK. `desktop/plugin.js` is readable, built from 
 
 - Laser Prep previews SVG and G-code read-only. It does not connect to or control a machine, suggest power or speed, or export G-code.
 - Undo history ends when you leave the page; the artwork stays.
-- Two open editors share one recovery slot. The last edit wins.
+- A new window opens the artwork that was edited last in any window.
+- Text needs a TTF, OTF or WOFF font file, because Hermes Desktop blocks access to installed fonts. It is added as an outline and cannot be retyped.
 
 Source, build instructions and tests: [github.com/Senci/pyrakmon](https://github.com/Senci/pyrakmon). [MIT licensed](LICENSE).

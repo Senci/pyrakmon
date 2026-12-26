@@ -1,3 +1,4 @@
+import type { Snippet } from "svelte";
 import type { ElementPath, SnapshotSelection } from "../document/selection";
 import type { DocumentSession } from "../document/session";
 import type { ArtworkPaintPick } from "../swatches/paint";
@@ -19,6 +20,8 @@ export interface InspectorProps {
   onEditSeed?: () => void;
   onResetPivot?: () => void;
   onPickArtwork?: (pick: ArtworkPaintPick) => void;
+  /** Position and size controls, supplied by the host that can measure artwork. */
+  transform?: Snippet<[disabled: boolean]>;
 }
 
 export interface RangeSpec {

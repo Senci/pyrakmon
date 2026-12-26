@@ -1,5 +1,5 @@
 name: pyrakmon
-version: "1.1.0"
+version: "1.2.0"
 manifest_version: 2
 description: SVG drawing and laser-preparation workspace in Hermes Desktop, with physical units, linked mandalas and one-step Undo.
 author: Senad Ličina

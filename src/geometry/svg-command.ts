@@ -1,5 +1,6 @@
 import { bindSelection, selectionPaths } from "../document/selection";
 import type { ElementPath, SnapshotSelection } from "../document/selection";
+import { gradientId } from "../document/gradients";
 import { commitDocument } from "../document/session";
 import type { DocumentSession } from "../document/session";
 import {
@@ -153,7 +154,9 @@ function checkPaintSpan(common: Element, leaves: readonly Element[]) {
   const last = leaves[leaves.length - 1];
   const operands = new Set(leaves);
   const follows = Node.DOCUMENT_POSITION_FOLLOWING;
-  for (const layer of common.querySelectorAll(":not(g, title, desc)")) {
+  for (const layer of common.querySelectorAll(
+    ":not(g, title, desc, defs, defs *)",
+  )) {
     if (
       !operands.has(layer) &&
       first.compareDocumentPosition(layer) & follows &&
@@ -293,21 +296,13 @@ function validateDocument(root: SVGSVGElement) {
   // allowlist. Check the reference-free export projection before editing.
   for (const node of [root, ...root.querySelectorAll("*")]) {
     if (
-      [
-        "use",
-        "defs",
-        "style",
-        "mask",
-        "clipPath",
-        "filter",
-        "linearGradient",
-        "radialGradient",
-        "pattern",
-      ].includes(node.localName) ||
+      ["use", "style", "mask", "clipPath", "filter", "pattern"].includes(
+        node.localName,
+      ) ||
       [...node.attributes].some(
         (attr) =>
           attr.localName === "href" ||
-          /url\s*\(/i.test(attr.value) ||
+          (/url\s*\(/i.test(attr.value) && !gradientId(attr.value)) ||
           [
             "clip-path",
             "mask",

@@ -33,11 +33,41 @@
 ## Everyday editing
 
 - **Arrow keys** nudge objects by one SVG user unit, or ten with Shift. A run of nudges on one selection is a single Undo step.
+- **Layers:** Ctrl/Cmd-click adds or removes a row, Shift-click selects a range. Arrow keys move between rows; Left and Right fold groups. F2 or a double-click renames an object. The eye button or Shift+H hides an object with `display="none"`; it stays in the file and in exports, and Select all skips it. The name is stored as the SVG `id`, so it survives export; spaces become hyphens and duplicates get a number.
+- **Position and size** in the Inspector use the document’s unit, measured from the artboard corner to the shape outline without its stroke. Fields accept a decimal comma and other units (`1in`). They apply to one object or the whole selection, as do Rotate 90° and Flip. Resizing scales the stroke too, like the canvas handles.
 - **Ctrl/Cmd+A** selects all top-level objects, or every node in Node mode.
+- **Delete** and Ctrl/Cmd+X act on the selected artwork unless a text field or dialog has focus, so they also work right after clicking a button.
 - **Ctrl/Cmd+C, X and V** use plain SVG text. Paste keeps position and physical size, also between documents with different scales. Copies of linked Mandalas become ordinary shapes; Cut refuses linked artwork.
 - **Ctrl/Cmd+S** downloads the editable project. **Ctrl/Cmd+Y** also redoes.
 - Fill, stroke, stroke width and swatches apply to the whole selection in one Undo step. Differing paint shows **Mixed**.
 - The last committed artwork reopens after a reload or Hermes route change; Undo history does not. Turn this off under **Settings → Reopen last artwork on start**. If storage fails, the status line says so and the browser asks before closing.
+
+## Opening SVG files
+
+- Files already in the editor's subset open exactly as written.
+- Other SVGs are converted: style sheets and inline styles become attributes, `use` copies become ordinary shapes, and editor metadata is dropped. The original file never changes.
+- Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
+- Linear and radial gradients are kept, in one `<defs>` without links between them. They move with their shapes and survive copy and paste. Shapes with a gradient cannot be combined with Boolean commands, and a gradient stroke cannot be expanded.
+- Hidden layers stay in the file, hidden.
+- Styles are resolved by the browser in an isolated frame that cannot load anything, then written as plain attributes.
+- Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
+
+## Text
+
+- **Add text** (Shift+T) turns typed text into one ordinary outline, sized by the height of a capital letter in the document's unit. Later changes mean adding it again; the letters can't be retyped.
+- Fonts come from the system, after the browser asks once, or from a TTF, OTF or WOFF file. Hermes Desktop denies access to installed fonts, so use a font file there.
+- The browser places each letter, kerning included; `opentype.js` only supplies the outlines. Ligatures are off. Right-to-left and joined scripts, combining marks and letters missing from the font are refused rather than drawn wrong.
+
+## Gradients
+
+- **Gradient** under Fill or Stroke starts from the current color. Set linear or radial, the angle (0 is left to right, 90 top to bottom), and the color, position and opacity of each stop. Each change is one Undo step; choosing a plain color replaces the gradient.
+- Editing changes only the selected objects, even when others share the gradient. Linked Mandala copies follow their seed.
+- Imported gradients keep their own position and shape until the type or angle changes; such directions show **Custom**.
+
+## Laser preflight
+
+- Lists stroke colors with shape count and cut length in mm, because laser software assigns operations by color. **Select** picks every shape of one color. Lengths follow each outline once, without travel, passes or kerf; documents without a physical size show no length.
+- Warns about objects reaching outside the artboard, open paths and exact duplicates. It never edits artwork.
 
 ## Interaction references
 

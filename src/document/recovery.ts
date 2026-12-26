@@ -11,21 +11,37 @@ export interface RecoveredDocument {
   readonly edited: boolean;
 }
 
-/** One slot for the last committed document, in the validated project format. */
+/**
+ * Keep the last committed document in the validated project format. The first
+ * store is this tab's own, so another tab can't replace what a reload brings
+ * back; the last one is shared and serves the next new tab.
+ */
 export function saveRecovery(
-  store: Store,
+  stores: readonly Store[],
   { snapshot, edited }: RecoveredDocument,
 ) {
-  store.setItem(
-    recoveryKey,
-    JSON.stringify({ edited, project: encodeProject(snapshot) }),
-  );
+  const text = JSON.stringify({ edited, project: encodeProject(snapshot) });
+  for (const [i, store] of stores.entries())
+    try {
+      store.setItem(recoveryKey, text);
+    } catch (error) {
+      if (i === stores.length - 1) throw error;
+      store.removeItem(recoveryKey); // An older copy would hide the shared one.
+    }
 }
 
 /** `null` means nothing is stored. Damaged or tampered data throws. */
-export function loadRecovery(store: Store): RecoveredDocument | null {
-  const text = store.getItem(recoveryKey);
-  if (text === null) return null;
+export function loadRecovery(
+  stores: readonly Store[],
+): RecoveredDocument | null {
+  for (const store of stores) {
+    const text = store.getItem(recoveryKey);
+    if (text !== null) return decode(text);
+  }
+  return null;
+}
+
+function decode(text: string): RecoveredDocument {
   const data: unknown = JSON.parse(text);
   if (
     typeof data !== "object" ||

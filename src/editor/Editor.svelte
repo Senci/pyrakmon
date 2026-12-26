@@ -1,9 +1,18 @@
 <script lang="ts">
-  import { onMount, tick } from "svelte";
+  import { flushSync, onMount, tick } from "svelte";
   import Canvas from "../canvas/Canvas.svelte";
   import { sampleArtwork } from "../canvas/artwork-sample";
-  import { gridStep, type LayoutOperation } from "../canvas/precision";
-  import { editable, type Point } from "../canvas/scene";
+  import {
+    gridStep,
+    type LayoutOperation,
+    type SelectionBounds,
+  } from "../canvas/precision";
+  import { paperUnit } from "../document/units";
+  import TransformFields from "../inspector/TransformFields.svelte";
+  import { editable, isHidden, type Point } from "../canvas/scene";
+  import LayerList, { type Layer } from "./LayerList.svelte";
+  import { cleanName, uniqueName } from "../document/names";
+  import { changeProperties, isLocked } from "../inspector/properties";
   import {
     copyArtwork,
     looksLikeSvg,
@@ -44,6 +53,7 @@
   import {
     mandalaOmissions,
     mandalaOmitAttr,
+    artBox,
     nodeAt,
     parseSVG,
     patternPath,
@@ -124,7 +134,7 @@
   let recoveryProblem = "";
   if (prefs.recover) {
     try {
-      recovered = loadRecovery(localStorage);
+      recovered = loadRecovery([sessionStorage, localStorage]);
     } catch (error) {
       recoveryProblem = `Could not reopen your last artwork: ${error instanceof Error ? error.message : String(error)}`;
     }
@@ -270,13 +280,13 @@
     statusError = error;
   }
   const committed = $derived(session.committed);
-  let kept: DocumentSnapshot = startingSession.committed;
+  let kept: DocumentSnapshot | null = startingSession.committed;
   let keepFailed = false;
   /** Keep committed artwork for the next start; previews never count. */
   function keepWork() {
     if (!prefs.recover || kept === session.committed) return;
     try {
-      saveRecovery(localStorage, {
+      saveRecovery([sessionStorage, localStorage], {
         snapshot: session.committed,
         edited: hasUnexportedChanges,
       });
@@ -295,6 +305,8 @@
     if (!prefs.recover) {
       try {
         localStorage.removeItem(recoveryKey);
+        sessionStorage.removeItem(recoveryKey);
+        kept = null; // Turning it on again has to save the current artwork.
       } catch {
         /* storage optional */
       }
@@ -304,6 +316,18 @@
     const timer = setTimeout(keepWork, 400);
     return () => clearTimeout(timer);
   });
+  /** Typed values commit when focus leaves; unfinished previews do not. */
+  function leaveInspector() {
+    const field = document.activeElement;
+    if (
+      field instanceof HTMLInputElement &&
+      field.closest('[aria-label="Inspector"]')
+    ) {
+      field.blur();
+      flushSync();
+    }
+    inspector?.cancel();
+  }
   const root = $derived(readSnapshot(committed));
   const paths = $derived(
     selection ? (selectionPaths(committed, selection) ?? []) : [],
@@ -328,6 +352,7 @@
       : "",
   );
   const multiple = $derived(paths.length > 1);
+  let bounds = $state.raw<SelectionBounds | null>(null);
   /** One ordinary group can combine its children; linked artwork never can. */
   const showBoolean = $derived.by(() => {
     const node = paths.length === 1 ? nodeAt(root, paths[0]) : null;
@@ -351,12 +376,7 @@
       polyline: "shape-2",
       polygon: "pentagon",
     } as const;
-    const result: {
-      path: ElementPath;
-      label: string;
-      key: string;
-      icon: (typeof typeIcons)[keyof typeof typeIcons] | "flower";
-    }[] = [];
+    const result: Layer[] = [];
     function walk(node: Element, path: ElementPath) {
       if (path.length && !editable(root, path)) return;
       result.push({
@@ -370,6 +390,22 @@
           : path.length
             ? node.id || node.localName
             : "Document",
+        name:
+          path.length &&
+          !node.hasAttribute("data-vs-mandala") &&
+          !isLocked(root, path)
+            ? node.id
+            : null,
+        hidden:
+          path.length && !isLocked(root, path)
+            ? node.getAttribute("display") === "none"
+            : null,
+        dimmed: isHidden(root, path),
+        parent:
+          node.hasAttribute("data-vs-mandala") ||
+          Array.from(node.children).some((_, i) =>
+            editable(root, [...path, i]),
+          ),
       });
       if (node.hasAttribute("data-vs-mandala")) {
         const seed = node.firstElementChild?.firstElementChild;
@@ -382,6 +418,7 @@
     walk(root, []);
     return result;
   });
+  let layerList = $state<LayerList>();
   const mandalaPanels = $derived(
     layers.filter((layer) => layer.icon === "flower"),
   );
@@ -430,6 +467,18 @@
     return null;
   });
   // Preview eligibility with the same paint-order and linked-art rules as Ctrl+G.
+  const renamable = $derived(
+    paths.length === 1 && !session.draft
+      ? layers.find(({ key, name }) => name !== null && selected.has(key))
+      : undefined,
+  );
+  async function renameSelection() {
+    if (!renamable) return;
+    const { path } = renamable;
+    leftOpen = true;
+    await tick();
+    void layerList?.rename(path);
+  }
   const contextGroup = $derived(
     contextMenu ? groupSelection(session, selection) : null,
   );
@@ -531,9 +580,75 @@
     tool = next;
     focusCanvas();
   }
-  function selectLayer(path: ElementPath) {
+  function selectLayers(next: readonly ElementPath[]) {
     cancelEdit();
-    canvas?.select([path]);
+    canvas?.select(next);
+  }
+  /** A row inside the selection acts on all of it, like dragging does. */
+  function hideLayers(path: ElementPath, hide: boolean) {
+    const targets = selected.has(path.join(".")) ? paths : [path];
+    hideObjects(targets, hide);
+  }
+  function hideObjects(targets: readonly ElementPath[], hide: boolean) {
+    if (
+      session.draft ||
+      canvas?.isGestureActive() ||
+      !targets.length ||
+      targets.some((path) => !path.length || isLocked(root, path))
+    )
+      return false;
+    const before = paths;
+    const next = commitDocument(
+      session,
+      snapshotSVG(
+        committed.name,
+        changeProperties(root, targets, [["display", hide ? "none" : ""]]),
+      ),
+    );
+    if (next === session) return false;
+    selectionUndo.set(next.committed, {
+      paths: before,
+      message: hide ? "Undid hide" : "Undid show",
+    });
+    session = next;
+    selection = bindSelection(next.committed, before);
+    report(
+      hide
+        ? "Hidden. The artwork stays in the file; show it again in Layers."
+        : "Shown",
+    );
+    return true;
+  }
+  function renameLayer(path: ElementPath, text: string) {
+    if (session.draft) return;
+    const node = nodeAt(root, path);
+    const wanted = text.trim() ? cleanName(text) : "";
+    if (!node || wanted === null) {
+      report("Names need at least one letter or number.", true);
+      return;
+    }
+    const taken = new Set(
+      Array.from(root.querySelectorAll("[id]"), (item) => item.id).filter(
+        (id) => id !== node.id,
+      ),
+    );
+    const name = wanted && uniqueName(wanted, taken);
+    const before = paths;
+    const next = commitDocument(
+      session,
+      snapshotSVG(
+        committed.name,
+        changeProperties(root, [path], [["id", name]]),
+      ),
+    );
+    if (next === session) return;
+    selectionUndo.set(next.committed, {
+      paths: before,
+      message: "Undid rename",
+    });
+    session = next;
+    selection = bindSelection(next.committed, before);
+    report(name ? `Renamed to ${name}` : "Name removed");
   }
   function showPanel(next: InspectorPanel) {
     if (panel !== next) inspector?.cancel();
@@ -576,6 +691,13 @@
     selection = nextSelection;
     repeatPreview = null;
     pendingReplacement = null;
+  }
+  function insertText(next: DocumentSession, added: SnapshotSelection) {
+    selectionUndo.set(next.committed, { paths, message: "Undid text" });
+    session = next;
+    selection = added;
+    setTool("select");
+    report("Text added as an outline. Drag it, or set its place in Inspector.");
   }
   async function acceptDocument(next: DocumentSession, change: FileChange) {
     if (change !== "resize" && hasUnexportedChanges) {
@@ -766,6 +888,24 @@
       message: "Undid precision layout; original selection restored",
     });
     report(`${label} applied. Undo restores the original positions.`);
+  }
+  function transformSelection(map: DOMMatrix) {
+    if (!canvas || !paths.length) return false;
+    const before = paths;
+    // Fields count from the artboard corner; SVG from the viewBox origin.
+    const [x, y] = artBox(root);
+    const message = canvas.transformSelection(
+      new DOMMatrix().translate(x, y).multiply(map).translate(-x, -y),
+    );
+    if (message) {
+      report(message, true);
+      return false;
+    }
+    selectionUndo.set(session.committed, {
+      paths: before,
+      message: "Undid position and size change",
+    });
+    return true;
   }
   function deleteSelection() {
     const before = selection;
@@ -1002,7 +1142,7 @@
       booleanFeedback = null;
       if (tool !== "select") tool = "select";
       report(
-        `Pasted ${result.count} ${result.count === 1 ? "object" : "objects"} in place. Drag or use the arrow keys to move.`,
+        `Pasted ${result.count} ${result.count === 1 ? "object" : "objects"} in place${result.omitted.length ? `, without ${result.omitted.join(", ")}` : ""}. Drag or use the arrow keys to move.`,
       );
       focusCanvas();
     } catch (error) {
@@ -1197,6 +1337,20 @@
         cancelEdit();
         canvas?.selectAll();
         break;
+      case "hide":
+        handled = hideObjects(
+          paths,
+          paths.some(
+            (path) => nodeAt(root, path)?.getAttribute("display") !== "none",
+          ),
+        );
+        break;
+      case "rename":
+        void renameSelection();
+        break;
+      case "text":
+        files?.openText();
+        break;
       case "save":
         files?.saveProjectCopy();
         break;
@@ -1377,6 +1531,13 @@
               </kbd>{/if}
           </button>
         {/each}
+        <button
+          aria-label="Add text"
+          title="Add text (Shift T)"
+          onclick={() => files?.openText()}
+        >
+          <Icon name="type" />
+        </button>
       </div>
       <div
         class="tool-group actions"
@@ -1487,24 +1648,16 @@
     {/snippet}
     {#snippet left()}
       <section class="layers" aria-label="Layers">
-        {#each layers as layer (layer.key)}
-          <button
-            type="button"
-            title={layer.label}
-            data-layer-path={layer.key}
-            aria-pressed={selected.has(layer.key)}
-            style:--depth={Math.min(5, layer.path.length)}
-            onclick={() => selectLayer(layer.path)}
-            oncontextmenu={(event) => {
-              if (event.defaultPrevented) return;
-              event.preventDefault();
-              openContextMenu(event.currentTarget, layer.path, event);
-            }}
-          >
-            <Icon name={layer.icon} size={15} />
-            <span>{layer.label}</span>
-          </button>
-        {/each}
+        <LayerList
+          bind:this={layerList}
+          {layers}
+          {selected}
+          documentName={committed.name}
+          onSelect={selectLayers}
+          onRename={renameLayer}
+          onHide={hideLayers}
+          onContext={openContextMenu}
+        />
         {#each mandalaPanels as layer (layer.key)}
           <button
             type="button"
@@ -1615,7 +1768,18 @@
         onResetPivot={() => canvas?.resetPivot()}
         onPickArtwork={startArtworkPick}
         onUpdate={updateInspector}
-      />
+      >
+        {#snippet transform(disabled)}
+          {#if bounds}
+            <TransformFields
+              {bounds}
+              paper={paperUnit(root)}
+              {disabled}
+              onTransform={transformSelection}
+            />
+          {/if}
+        {/snippet}
+      </Inspector>
       {#if !multiple && showBoolean}{@render booleans()}{/if}
       {#if panel === "style" && paths.some((path) => path.length)}
         <section class="tool-section" aria-label="Stroke geometry">
@@ -1687,12 +1851,13 @@
       role="presentation"
       ondragover={(event) => files.dragOver(event)}
       ondrop={(event) => files.dropSvg(event)}
-      onpointerdowncapture={() => inspector?.cancel()}
+      onpointerdowncapture={leaveInspector}
     >
       <Canvas
         bind:this={canvas}
         bind:session
         bind:selection
+        bind:bounds
         bind:tool
         bind:zoom
         shortcuts={false}
@@ -1760,7 +1925,9 @@
     bind:this={files}
     {session}
     onSession={acceptDocument}
-    onSelect={(next) => (selection = next)}
+    onSelect={(next) =>
+      canvas?.select(selectionPaths(session.committed, next) ?? [])}
+    onText={insertText}
     showControls={false}
     preflightBeforeExport={prefs.preflight}
     onStatus={report}
@@ -1856,6 +2023,20 @@
           >
             {deleteRefusal}
           </small>{/if}
+        {#if renamable}
+          <button
+            type="button"
+            role="menuitem"
+            tabindex="-1"
+            onclick={() => {
+              closeContextMenu(false);
+              void renameSelection();
+            }}
+          >
+            Rename
+            {#if prefs.shortcuts}<kbd>F2</kbd>{/if}
+          </button>
+        {/if}
         <button
           type="button"
           role="menuitem"
@@ -2133,7 +2314,7 @@
     align-items: center;
     gap: 7px;
     width: 100%;
-    padding: 5px 6px 5px calc(7px + var(--depth) * 9px);
+    padding: 5px 6px 5px 20px;
     border: 0;
     border-radius: 6px;
     background: transparent;
@@ -2147,12 +2328,6 @@
   }
   .layers button:hover {
     background: #ffffff10;
-  }
-
-  .layers button[aria-pressed="true"] {
-    background: #0003;
-    color: var(--vs-accent);
-    box-shadow: inset 3px 0 var(--vs-accent);
   }
   .document {
     display: flex;

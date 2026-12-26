@@ -63,7 +63,10 @@
         "file drop imported",
       );
       const original = session;
-      drop("unsupported.svg", source.replace("<path", "<image"));
+      drop(
+        "unsupported.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg"><image/></svg>',
+      );
       await wait(
         () => message.includes("Unsupported SVG element: image"),
         "unsupported SVG diagnosed",
@@ -200,11 +203,11 @@
       );
       assert(
         review.textContent?.includes("420.5 × 400 mm") &&
-          review.textContent.includes("2 open or unclosed candidates") &&
-          review.textContent.includes("1 exact-geometry candidates"),
+          review.textContent.includes("2 open paths") &&
+          review.textContent.includes("1 exact duplicate"),
         "preflight sees committed size and geometry, not draft",
       );
-      button("Select exact-geometry candidates 1").click();
+      button("Select exact duplicate").click();
       assert(
         selection?.snapshot === preflightSource &&
           selection.paths[0].join("/") === "0/1",
@@ -212,14 +215,14 @@
       );
       button("Export SVG copy").click();
       await tick();
-      button("Select all open or unclosed candidates").click();
+      button("Select all open paths").click();
       assert(
         selection?.snapshot === preflightSource && selection.paths.length === 2,
         "all open candidates selected without touching the draft",
       );
       button("Export SVG copy").click();
       await tick();
-      button("Export SVG copy anyway").click();
+      query<HTMLButtonElement>("dialog[open] .workflow-primary").click();
       assert(
         copies.length === 2 &&
           copies[1].text.includes("420.5mm") &&

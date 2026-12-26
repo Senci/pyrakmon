@@ -16,6 +16,7 @@ const notices = [
   "./src/ui/LUCIDE-LICENSE.md",
   "./src/ui/TABLER-LICENSE.md",
   "./src/swatches/TAILWIND-LICENSE.md",
+  "./src/text/OPENTYPE-LICENSE.md",
 ]
   .map((path) => readFileSync(new URL(path, import.meta.url), "utf8"))
   .join("\n");

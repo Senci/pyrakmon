@@ -123,12 +123,21 @@ export function commitDocument(
     : appendHistory(session, own(input, session.committed));
 }
 
-/** Continue the last edit, such as a held arrow key, without another undo step. */
+/** Continue the last edit, such as a held arrow key, without another undo step.
+ * Ending where it started leaves no step at all. */
 export function amendDocument(
   session: DocumentSession,
   input: DocumentSnapshot,
 ): DocumentSession {
   if (session.draft) throw new Error("Draft already active");
+  const start = session.history.at(-1);
+  if (start && same(start, input))
+    return Object.freeze({
+      ...session,
+      committed: start,
+      history: Object.freeze(session.history.slice(0, -1)),
+      future: emptyHistory,
+    });
   return same(session.committed, input)
     ? session
     : Object.freeze({

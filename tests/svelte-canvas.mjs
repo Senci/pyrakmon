@@ -16,6 +16,7 @@ const chrome = spawn(
   "chromium",
   [
     "--headless",
+    "--disable-frame-rate-limit",
     "--disable-gpu",
     "--disable-renderer-backgrounding",
     "--disable-backgrounding-occluded-windows",
@@ -72,7 +73,7 @@ try {
       const timer = setTimeout(() => {
         pending.delete(requestId);
         reject(timedOut);
-      }, 5000);
+      }, 30_000);
       pending.set(requestId, (reply) => {
         clearTimeout(timer);
         ok(reply);

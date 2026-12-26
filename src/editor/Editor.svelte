@@ -1023,7 +1023,7 @@
       booleanFeedback = null;
       if (tool !== "select") tool = "select";
       report(
-        `Pasted ${result.count} ${result.count === 1 ? "object" : "objects"} in place. Drag or use the arrow keys to move.`,
+        `Pasted ${result.count} ${result.count === 1 ? "object" : "objects"} in place${result.omitted.length ? `, without ${result.omitted.join(", ")}` : ""}. Drag or use the arrow keys to move.`,
       );
       focusCanvas();
     } catch (error) {

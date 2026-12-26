@@ -63,7 +63,10 @@
         "file drop imported",
       );
       const original = session;
-      drop("unsupported.svg", source.replace("<path", "<image"));
+      drop(
+        "unsupported.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg"><image/></svg>',
+      );
       await wait(
         () => message.includes("Unsupported SVG element: image"),
         "unsupported SVG diagnosed",

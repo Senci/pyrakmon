@@ -14,6 +14,7 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
 - [x] Reopen the last artwork after a reload or Hermes route change.
 - [x] Nudge, Select all, Copy/Cut/Paste, Ctrl/Cmd+S and Ctrl/Cmd+Y.
+- [x] Open ordinary SVGs from Inkscape, Illustrator and similar. On 2,795 system SVGs, 510 opened before; 1,898 now open without a visible change (rendered pixels compared) and 883 after listing what is lost. 14 are refused.
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 

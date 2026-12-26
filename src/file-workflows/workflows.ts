@@ -1,6 +1,7 @@
 import { createSession } from "../document/session";
 import type { DocumentSession } from "../document/session";
-import { exportDocument, importDocument } from "../document/svg";
+import { openSVG } from "../document/convert";
+import { exportDocument, snapshotSVG } from "../document/svg";
 import {
   decodeProject,
   encodeProject,
@@ -16,9 +17,21 @@ export interface SvgCopy {
   readonly text: string;
 }
 
-export async function readSvgFile(file: File): Promise<DocumentSession> {
+export interface OpenedSvg {
+  readonly session: DocumentSession;
+  readonly converted: boolean;
+  /** Content the editor can't keep. Ask before opening when it isn't empty. */
+  readonly omitted: readonly string[];
+}
+
+export async function readSvgFile(file: File): Promise<OpenedSvg> {
   if (file.size > 1_500_000) throw Error("SVG exceeds the 1.5 MB limit.");
-  return createSession(importDocument(file.name, await file.text()));
+  const { root, converted, omitted } = openSVG(await file.text());
+  return {
+    session: createSession(snapshotSVG(file.name, root)),
+    converted,
+    omitted,
+  };
 }
 
 export function svgCopy(session: DocumentSession): SvgCopy {

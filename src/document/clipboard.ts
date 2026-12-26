@@ -5,6 +5,7 @@ import {
   type DocumentSession,
   type DocumentSnapshot,
 } from "./session";
+import { openSVG } from "./convert";
 import { unitSize } from "./units";
 import {
   artBox,
@@ -69,7 +70,7 @@ export function copyArtwork(
 /** Paste at the same physical place and size, as one validated undo step. */
 export function pasteArtwork(session: DocumentSession, text: string) {
   if (session.draft) throw Error("Finish the active edit first.");
-  const source = parseSVG(text);
+  const { root: source, omitted } = openSVG(text);
   const root = readSnapshot(session.committed);
   const items = Array.from(source.children)
     .filter((node) => shapes.has(node.localName))
@@ -115,5 +116,6 @@ export function pasteArtwork(session: DocumentSession, text: string) {
       added.map((_, i) => [first + i]),
     ),
     count: items.length,
+    omitted,
   };
 }

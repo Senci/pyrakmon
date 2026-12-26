@@ -13,7 +13,7 @@
     svgAccept,
     svgCopy,
   } from "./workflows";
-  import type { FileChange, SvgCopy } from "./workflows";
+  import type { FileChange, OpenedSvg, SvgCopy } from "./workflows";
 
   interface Props {
     session: DocumentSession;
@@ -45,6 +45,8 @@
   export function openDocumentSize() {
     sizeDialog.open();
   }
+  let partialDialog: HTMLDialogElement;
+  let partial = $state.raw<OpenedSvg | null>(null);
   let importId = 0;
   onDestroy(() => {
     importId++;
@@ -56,12 +58,26 @@
     try {
       const next = await readSvgFile(file);
       if (id !== importId || session.committed !== source) return;
-      onSession(next, "import");
-      onStatus?.("SVG document", false);
+      if (next.omitted.length) {
+        partial = next;
+        partialDialog.showModal();
+      } else openImport(next);
     } catch (error) {
       if (id === importId && session.committed === source)
         onStatus?.(errorText(error), true);
     }
+  }
+
+  function openImport(next: OpenedSvg) {
+    onSession(next.session, "import");
+    onStatus?.(
+      next.omitted.length
+        ? `Opened without ${next.omitted.join(", ")}. The original file is unchanged.`
+        : next.converted
+          ? "Opened. Styles were converted to editable attributes; the original file is unchanged."
+          : "SVG document",
+      false,
+    );
   }
 
   function pickSvg(event: Event & { currentTarget: HTMLInputElement }) {
@@ -165,6 +181,48 @@
   <button type="button" onclick={exportSvg}>Export SVG copy</button>
 {/if}
 <div class="workflow-dialogs">
+  <dialog
+    aria-label="Unsupported SVG content"
+    bind:this={partialDialog}
+    onclose={() => (partial = null)}
+  >
+    {#if partial}
+      <header>
+        <h2>Some content can’t be edited</h2>
+      </header>
+      <div class="workflow-body project-body">
+        <p>
+          Pyrakmon can open {partial.session.committed.name}, but it will look
+          different. These parts are left out or simplified:
+        </p>
+        <ul>
+          {#each partial.omitted as item (item)}<li>{item}</li>{/each}
+        </ul>
+        <p>
+          Your original file stays unchanged.
+          {#if partial.omitted.includes("text")}
+            To keep text, convert it to paths in the program that made the file.
+          {/if}
+        </p>
+        <div class="workflow-actions">
+          <button
+            type="button"
+            class="workflow-primary"
+            onclick={() => {
+              const next = partial;
+              partialDialog.close();
+              if (next) openImport(next);
+            }}
+          >
+            Open without it
+          </button>
+          <button type="button" onclick={() => partialDialog.close()}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    {/if}
+  </dialog>
   <dialog aria-label="Editable project" bind:this={projectDialog}>
     <header>
       <h2>Editable project</h2>
@@ -220,6 +278,10 @@
 />
 
 <style>
+  ul {
+    margin: 0;
+    padding-inline-start: 20px;
+  }
   .project-body {
     display: grid;
     gap: 12px;

@@ -40,6 +40,13 @@
 - Fill, stroke, stroke width and swatches apply to the whole selection in one Undo step. Differing paint shows **Mixed**.
 - The last committed artwork reopens after a reload or Hermes route change; Undo history does not. Turn this off under **Settings → Reopen last artwork on start**. If storage fails, the status line says so and the browser asks before closing.
 
+## Opening SVG files
+
+- Files already in the editor's subset open exactly as written.
+- Other SVGs are converted: style sheets and inline styles become attributes, `use` copies become ordinary shapes, and editor metadata is dropped. The original file never changes.
+- Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
+- Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
+
 ## Interaction references
 
 - Affinity Designer's [Transform panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/transformPanel.html) and [Stroke panel](https://affinity.help/designer2/en-US.lproj/pages/Panels/strokePanel.html) put precise geometry and appearance controls next to the selection, separately from raw path attributes. Pyrakmon applies individual text edits on Enter or focus loss, cancels unfinished entries on Escape, and keeps one Undo step per edit.

@@ -23,6 +23,7 @@
     artBox,
     curveText,
     dragCurve,
+    elementCount,
     nodeAt,
     parseCurve,
     readSnapshot,
@@ -1306,7 +1307,7 @@
         return;
       }
     }
-    if (!before && graphic.querySelectorAll("*").length >= 1500) {
+    if (!before && elementCount(graphic) >= 1500) {
       report("This editor supports up to 1,500 elements.");
       return;
     }
@@ -1367,7 +1368,7 @@
   function startDraw(e: PointerEvent, kind: "rect" | "ellipse") {
     const m = inverse(graphic);
     if (!m) return;
-    if (graphic.querySelectorAll("*").length >= 1500) {
+    if (elementCount(graphic) >= 1500) {
       report("This editor supports up to 1,500 elements.");
       return;
     }

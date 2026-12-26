@@ -1,3 +1,4 @@
+import { copyGradients, mergeGradients } from "./gradients";
 import { inheritedPaint, shapes, uniqueIds } from "./object-edits";
 import { bindSelection, type ElementPath } from "./selection";
 import {
@@ -64,6 +65,7 @@ export function copyArtwork(
   };
   for (const node of nodes)
     shellOf(node.parentElement!).append(node.cloneNode(true));
+  copyGradients(root, out);
   return exportSVG(out);
 }
 
@@ -72,6 +74,7 @@ export function pasteArtwork(session: DocumentSession, text: string) {
   if (session.draft) throw Error("Finish the active edit first.");
   const { root: source, omitted } = openSVG(text);
   const root = readSnapshot(session.committed);
+  mergeGradients(source, root);
   const items = Array.from(source.children)
     .filter((node) => shapes.has(node.localName))
     .map((node) => root.ownerDocument.importNode(node, true));

@@ -28,16 +28,29 @@ const geometry = new Map(
     desc: "",
   }),
 );
+// Gradients live in one <defs> directly under the root, without links between them.
+const gradientCommon = "id gradientUnits gradientTransform spreadMethod";
+const definitions = new Map(
+  Object.entries({
+    defs: "",
+    linearGradient: gradientCommon + " x1 y1 x2 y2",
+    radialGradient: gradientCommon + " cx cy r fx fy fr",
+    stop: "offset stop-color stop-opacity",
+  }),
+);
+const paintReference = /^url\(#([\w.:-]+)\)$/;
 const common =
   "id fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity display transform vector-effect".split(
     " ",
   );
 function allowed(tag, key) {
+  if (definitions.has(tag))
+    return definitions.get(tag).split(" ").includes(key);
   return common.includes(key) || geometry.get(tag).split(" ").includes(key);
 }
 function checkValue(key, value) {
   if (
-    (key === "stroke" || key === "fill") &&
+    (key === "stroke" || key === "fill" || key === "stop-color") &&
     !/^(?:[a-z]+|#[\da-f]{3,8}|(?:rgb|rgba|hsl|hsla)\([\d.,%+\-/\s]+\))$/i.test(
       value.trim(),
     )
@@ -69,10 +82,16 @@ function parseAllowedSVG(text, projectAttribute) {
   )
     throw Error("Unsupported SVG processing instruction.");
   function walk(node, depth) {
+    const definition = definitions.has(node.localName);
+    const home = { defs: "svg", stop: "linearGradient radialGradient" };
     if (
       depth > 32 ||
       node.namespaceURI !== NS ||
-      !geometry.has(node.localName) ||
+      !(definition || geometry.has(node.localName)) ||
+      (definition &&
+        !(home[node.localName] ?? "defs")
+          .split(" ")
+          .includes(node.parentElement?.localName)) ||
       (depth && node.localName === "svg")
     )
       throw Error("Unsupported SVG element: " + node.localName);
@@ -81,13 +100,24 @@ function parseAllowedSVG(text, projectAttribute) {
       if (!attr.namespaceURI && projectAttribute?.(node, attr)) continue;
       if (attr.namespaceURI || !allowed(node.localName, attr.name))
         throw Error("Unsupported SVG attribute: " + attr.name);
-      checkValue(attr.name, attr.value);
+      const reference =
+        (attr.name === "fill" || attr.name === "stroke") &&
+        attr.value.match(paintReference);
+      if (reference) {
+        if (
+          !/^(?:linear|radial)Gradient$/.test(
+            doc.getElementById(reference[1])?.localName,
+          )
+        )
+          throw Error("Missing gradient: " + reference[1]);
+      } else checkValue(attr.name, attr.value);
     }
     for (const child of node.childNodes) {
       if (child.nodeType === 1) {
         if (
           !["svg", "g"].includes(node.localName) &&
-          !["title", "desc"].includes(child.localName)
+          !["title", "desc"].includes(child.localName) &&
+          !(definition && definitions.has(child.localName))
         )
           throw Error("Unsupported nested SVG shape.");
         walk(child, depth + 1);
@@ -103,8 +133,10 @@ function parseAllowedSVG(text, projectAttribute) {
     }
   }
   walk(svg, 0);
-  if (svg.querySelectorAll("*").length > 1500)
+  if (svg.querySelectorAll(":not(defs, defs *)").length > 1500)
     throw Error("This editor supports up to 1,500 elements.");
+  if (svg.querySelectorAll("defs *").length > 5000)
+    throw Error("This editor supports up to 5,000 gradients and stops.");
   return svg;
 }
 const nodeAt = (root, path) => path.reduce((n, i) => n?.children[i], root);

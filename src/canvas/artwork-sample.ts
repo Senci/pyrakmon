@@ -1,3 +1,4 @@
+import { gradientId } from "../document/gradients";
 import type { DocumentSession } from "../document/session";
 import { exportDocument, parseSVG, serializeSVG } from "../document/svg";
 import { isStandalonePaint } from "../swatches/document-colors";
@@ -52,7 +53,7 @@ export async function sampleArtwork(
         value !== null &&
         !(key.endsWith("opacity")
           ? standaloneOpacity.test(value.trim())
-          : isStandalonePaint(value))
+          : isStandalonePaint(value) || gradientId(value))
       )
         throw Error(`Unsupported SVG paint (${key}). No color picked.`);
     }

@@ -14,7 +14,7 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
 - [x] Reopen the last artwork after a reload or Hermes route change.
 - [x] Nudge, Select all, Copy/Cut/Paste, Ctrl/Cmd+S and Ctrl/Cmd+Y.
-- [x] Open ordinary SVGs from Inkscape, Illustrator and similar. On 2,795 system SVGs, 510 opened before; about 1,900 now open without a visible change (rendered pixels compared) and 862 after listing what is lost, mostly gradients and text. One is refused.
+- [x] Open ordinary SVGs from Inkscape, Illustrator and similar. On 2,795 system SVGs, 510 opened before; 2,417 now open without a visible change (rendered pixels compared) and 364 after listing what is lost, mostly text. One is refused; Chromium cannot draw the other 13 for comparison.
 - [x] Layers: multi-selection, folding, keyboard navigation, renaming and hiding; Inkscape layer names are kept on import.
 - [x] Text as outlines from installed fonts or a font file. Checked against Chromium text with 158 installed fonts.
 - [x] Laser preflight: cut length per stroke color and artwork outside the artboard.
@@ -28,7 +28,7 @@ The short handover between sessions. Detailed qualification records up to linked
 1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
-4. **Gradients:** keep them on import; they are the main reason a file opens with losses.
+4. **Independent review:** fix the findings on import, text and editor UI code (review of `1de1be2`).
 
 ## Known limits
 

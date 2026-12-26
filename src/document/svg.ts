@@ -15,6 +15,10 @@ export function snapshotSVG(
   return Object.freeze({ name, artwork: serializeSVG(root) });
 }
 
+/** What counts toward the 1,500-element limit: artwork, not gradients. */
+export const elementCount = (root: Element) =>
+  root.querySelectorAll(":not(defs, defs *)").length;
+
 /** Trusted internal SVG only: linked patterns have private attributes rejected on upload. */
 export function readSnapshot(snapshot: DocumentSnapshot): SVGSVGElement {
   const doc = new DOMParser().parseFromString(

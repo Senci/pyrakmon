@@ -6,7 +6,7 @@ import { unitSize } from "../document/units";
 import { shapePath } from "../geometry/svg-input";
 
 export interface ColorGroup {
-  /** Canonical #rrggbb, or null for shapes without a visible stroke. */
+  /** Canonical #rrggbb, "gradient", or null for shapes without a visible stroke. */
   readonly color: string | null;
   readonly paths: readonly ElementPath[];
   readonly count: number;
@@ -105,7 +105,11 @@ export function summarizeCuts(root: SVGSVGElement, physical: boolean) {
         Number.parseFloat(style.strokeWidth) > 0 &&
         Number.parseFloat(style.strokeOpacity) > 0;
       if (!stroked && style.fill === "none") continue;
-      const color = stroked ? hex(style.stroke) : null;
+      const color = stroked
+        ? style.stroke.startsWith("url(")
+          ? "gradient"
+          : hex(style.stroke)
+        : null;
       const group = groups.get(color) ?? { paths: [], count: 0, length: 0 };
       groups.set(color, group);
       group.count++;

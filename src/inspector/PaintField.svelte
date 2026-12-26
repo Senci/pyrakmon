@@ -1,9 +1,10 @@
 <script lang="ts">
   import type { PaintTarget } from "../swatches/paint";
+  import { gradientId } from "../document/gradients";
   import { exactPropertyKey } from "./properties";
   let {
     target,
-    initial,
+    initial: paint,
     mixed = false,
     disabled,
     commit,
@@ -17,6 +18,8 @@
     commit: (value: string) => boolean;
     preview?: (value: string) => void;
   } = $props();
+  const gradient = $derived(!!gradientId(paint));
+  const initial = $derived(gradient ? "" : paint);
   let context: CanvasRenderingContext2D | null = null;
   function swatch(paint: string) {
     context ??= document.createElement("canvas").getContext("2d");
@@ -35,9 +38,9 @@
   }
   const color = $derived(swatch(initial));
   const title = $derived(target === "fill" ? "Fill" : "Stroke");
-  /** An untouched mixed field has no value to apply. */
+  /** An untouched mixed or gradient field has no value to apply. */
   function commitText(value: string) {
-    return mixed && !value.trim() ? true : commit(value);
+    return (mixed || gradient) && !value.trim() ? true : commit(value);
   }
 </script>
 
@@ -55,7 +58,7 @@
       type="text"
       name={target}
       aria-label={target}
-      placeholder={mixed ? "Mixed" : "Inherited"}
+      placeholder={mixed ? "Mixed" : gradient ? "Gradient" : "Inherited"}
       value={initial}
       onchange={(event) => {
         const input = event.currentTarget;
@@ -74,7 +77,7 @@
     </button>
     <button
       type="button"
-      aria-pressed={!initial && !mixed}
+      aria-pressed={!paint && !mixed}
       onclick={() => commit("")}
     >
       Inherit {target}

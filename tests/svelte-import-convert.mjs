@@ -23,7 +23,7 @@ const illustrator = `<?xml version="1.0"?><!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 
 <style type="text/css">.st0{fill:#E30613;} g .st0{stroke:#1D1D1B;stroke-width:0.5} #top{fill:lime!important} rect{fill:blue}</style>
 <g><rect id="low" class="st0" x="2" y="2" width="8" height="8"/><rect id="top" class="st0" x="14" y="2" width="8" height="8" style="fill:black"/></g>
 <rect id="plain" x="26" y="2" width="8" height="8"/></svg>`;
-const lossy = `<svg ${ns} width="40mm" height="20mm" viewBox="0 0 40 20"><defs><linearGradient id="g"><stop offset="0" stop-color="red"/><stop offset="1" stop-color="#00f"/></linearGradient></defs><rect id="fade" width="20" height="10" fill="url(#g)"/><text x="2" y="18">Hi</text></svg>`;
+const lossy = `<svg ${ns} width="40mm" height="20mm" viewBox="0 0 40 20"><defs><pattern id="g" width="2" height="2" patternUnits="userSpaceOnUse"><circle r="1"/></pattern></defs><rect id="fade" width="20" height="10" fill="url(#g)"/><text x="2" y="18">Hi</text></svg>`;
 const hostile = `<svg ${ns} viewBox="0 0 10 10" onload="errors.push('ran')"><script>errors.push('ran')</script><style>@import url(http://127.0.0.1:9/x.css);rect{fill:red}</style><rect onclick="errors.push('ran')" id="r" width="5" height="5"/><use href="http://127.0.0.1:9/x.svg#a"/></svg>`;
 const loop = `<svg ${ns} viewBox="0 0 10 10"><defs><g id="a"><rect width="1" height="1"/><use href="#b"/></g><g id="b"><use href="#a"/></g></defs><use href="#a"/></svg>`;
 const bomb = `<svg ${ns} viewBox="0 0 10 10"><defs><g id="n0"><rect width="1" height="1"/></g>${Array.from({ length: 12 }, (_, i) => `<g id="n${i + 1}">${`<use href="#n${i}"/>`.repeat(10)}</g>`).join("")}</defs><use href="#n12"/></svg>`;
@@ -107,7 +107,7 @@ await withChromium(async (page) => {
     await rawDrop("lossy.svg", lossy);
     await waitFor(() => run(`!!${query(dialog)}`), "asks first");
     const text = await run(`${query(dialog)}.textContent`);
-    assert.match(text, /gradients/);
+    assert.match(text, /patterns/);
     assert.match(text, /text/);
     assert.equal(await markup(), before, "nothing changes before consent");
     assert.equal(
@@ -121,8 +121,8 @@ await withChromium(async (page) => {
     await waitFor(() => run(`!!${query(dialog)}`), "asks again");
     await click(`${dialog} .workflow-primary`);
     await waitFor(async () => (await filename()) === "lossy.svg", "opens");
-    assert.equal(await attr("fade", "fill"), "#00f");
-    assert.match(await status(), /Opened without gradients.*text/);
+    assert.equal(await attr("fade", "fill"), "#808080");
+    assert.match(await status(), /Opened without patterns.*text/);
   }
 
   await resize(1280);

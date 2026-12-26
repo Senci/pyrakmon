@@ -6,7 +6,14 @@ import {
   type SnapshotSelection,
 } from "./selection";
 import { commitDocument, type DocumentSession } from "./session";
-import { exportSVG, nodeAt, parseSVG, readSnapshot, snapshotSVG } from "./svg";
+import {
+  elementCount,
+  exportSVG,
+  nodeAt,
+  parseSVG,
+  readSnapshot,
+  snapshotSVG,
+} from "./svg";
 
 export type ObjectEdit =
   "duplicate" | "ungroup" | "forward" | "backward" | "front" | "back";
@@ -137,7 +144,7 @@ function planDuplicate(root: SVGSVGElement, nodes: Element[]): Plan {
     (count, node) => count + 1 + node.querySelectorAll("*").length,
     0,
   );
-  if (root.querySelectorAll("*").length + subtotal > 1500)
+  if (elementCount(root) + subtotal > 1500)
     return "Duplicate would exceed the 1,500-element SVG limit.";
   return () => {
     const copies = nodes.map((node) => node.cloneNode(true) as Element);

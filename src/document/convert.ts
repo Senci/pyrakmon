@@ -1,5 +1,5 @@
 import { cleanName, uniqueName } from "./names";
-import { parseSVG, svgLength, svgTextLimit } from "./svg";
+import { artBox, parseSVG, svgLength, svgTextLimit } from "./svg";
 
 export interface ConvertedSVG {
   readonly root: SVGSVGElement;
@@ -132,6 +132,10 @@ export function convertSVG(text: string): ConvertedSVG {
     Array.from(source.querySelectorAll("[id]"), (node) => node.id),
   );
 
+  const defs = output.createElementNS(svgNS, "defs");
+  const gradients = new Map<Element, string | null>();
+  const signatures = new Map<string, string>();
+
   function make(name: string) {
     if (++count > elementLimit)
       throw Error(`This editor supports up to 1,500 elements.`);
@@ -155,15 +159,112 @@ export function convertSVG(text: string): ConvertedSVG {
     const target = byReference(value);
     if (!target) return simpleColor(paint[1].trim() || "none");
     if (/Gradient$/.test(target.localName)) {
-      const color = gradientColor(target, byReference);
-      if (color) {
-        omitted.add("gradients (replaced by one solid color)");
-        return color;
-      }
-      return "none";
+      const id = gradient(target);
+      return id ? `url(#${id})` : "none";
     }
     omitted.add("patterns (replaced by gray)");
     return "#808080";
+  }
+
+  /** Flatten links, styles and percentages into one self-contained gradient. */
+  function gradient(target: Element): string | null {
+    const known = gradients.get(target);
+    if (known !== undefined) return known;
+    const chain: Element[] = [];
+    for (
+      let at: Element | null = target;
+      at && !chain.includes(at) && /Gradient$/.test(at.localName);
+      at = byReference(
+        at.getAttribute("href") ??
+          at.getAttributeNS("http://www.w3.org/1999/xlink", "href"),
+      )
+    )
+      chain.push(at);
+    const stops = chain
+      .map((item) =>
+        Array.from(item.children).filter(
+          ({ localName }) => localName === "stop",
+        ),
+      )
+      .find((items) => items.length);
+    if (!stops) {
+      gradients.set(target, null);
+      return null;
+    }
+    const kind = target.localName;
+    const read = (key: string) =>
+      chain
+        .find((item) => item.hasAttribute(key))
+        ?.getAttribute(key)
+        ?.trim();
+    const next = output.createElementNS(svgNS, kind);
+    const absolute = read("gradientUnits") === "userSpaceOnUse";
+    if (absolute) next.setAttribute("gradientUnits", "userSpaceOnUse");
+    const [, , width, height] = artBox(svg as unknown as SVGSVGElement);
+    const across = {
+      x: width,
+      y: height,
+      r: Math.hypot(width, height) / Math.SQRT2,
+    };
+    const defaults: Record<string, string | undefined> =
+      kind === "linearGradient"
+        ? { x1: "0%", y1: "0%", x2: "100%", y2: "0%" }
+        : {
+            cx: "50%",
+            cy: "50%",
+            r: "50%",
+            fx: undefined,
+            fy: undefined,
+            fr: undefined,
+          };
+    for (const [key, fallback] of Object.entries(defaults)) {
+      const value = read(key) ?? (absolute ? fallback : undefined);
+      if (!value) continue;
+      // The document can be resized later, so percentages become numbers now.
+      const axis = /x/.test(key) ? "x" : /y/.test(key) ? "y" : "r";
+      next.setAttribute(
+        key,
+        !absolute
+          ? value
+          : value.endsWith("%")
+            ? String((Number.parseFloat(value) / 100) * across[axis])
+            : String(pixels(value)),
+      );
+    }
+    for (const key of ["gradientTransform", "spreadMethod"]) {
+      const value = read(key);
+      if (value) next.setAttribute(key, value);
+    }
+    for (const stop of stops) {
+      const css = cascade(stop, rules);
+      const item = output.createElementNS(svgNS, "stop");
+      item.setAttribute("offset", stop.getAttribute("offset")?.trim() || "0");
+      let color = css.get("stop-color") ?? "#000000";
+      if (/^currentcolor$/i.test(color)) {
+        color = "#000000";
+        for (let at: Element | null = stop; at; at = at.parentElement) {
+          const own = cascade(at, rules).get("color");
+          if (!own || /^(?:inherit|currentcolor|unset)$/i.test(own)) continue;
+          color = own;
+          break;
+        }
+      }
+      item.setAttribute("stop-color", solid(color, "stop-color"));
+      const opacity = css.get("stop-opacity");
+      if (opacity) item.setAttribute("stop-opacity", opacity);
+      next.append(item);
+    }
+    const signature = new XMLSerializer().serializeToString(next);
+    let id = signatures.get(signature);
+    if (!id) {
+      id = uniqueName("gradient", names);
+      names.add(id);
+      next.id = id;
+      signatures.set(signature, id);
+      defs.append(next);
+    }
+    gradients.set(target, id);
+    return id;
   }
 
   function convert(
@@ -368,6 +469,7 @@ export function convertSVG(text: string): ConvertedSVG {
     /hidden|collapse/.test(css.get("visibility") ?? ""),
   );
   for (const child of svg.children) convert(child, root, inner, 1);
+  if (defs.children.length) root.prepend(defs);
   // The strict importer stays the only way in.
   return {
     root: parseSVG(new XMLSerializer().serializeToString(root)),
@@ -409,34 +511,6 @@ function simpleColor(value: string) {
         .map((part) => Number(part).toString(16).padStart(2, "0"))
         .join("")}`
     : value;
-}
-
-function gradientColor(
-  gradient: Element,
-  find: (reference: string | null) => Element | null,
-) {
-  let current: Element | null = gradient;
-  for (let i = 0; current && i < 8; i++) {
-    const stops: Element[] = Array.from(current.children).filter(
-      (child) => child.localName === "stop",
-    );
-    const stop = stops[Math.floor(stops.length / 2)];
-    if (stop) {
-      const style = (stop as SVGElement).style?.getPropertyValue("stop-color");
-      const color = simpleColor(
-        style || stop.getAttribute("stop-color") || "#000000",
-      );
-      return /^(?:[a-z]+|#[\da-f]{3,8}|rgba?\([\d.,%\s/]+\))$/i.test(color) &&
-        !/^currentcolor$/i.test(color)
-        ? color
-        : "#808080";
-    }
-    current = find(
-      current.getAttribute("href") ??
-        current.getAttributeNS("http://www.w3.org/1999/xlink", "href"),
-    );
-  }
-  return null;
 }
 
 /** `switch` shows its first usable child; Illustrator puts private data first. */
@@ -484,6 +558,8 @@ function specificity(selector: string) {
 }
 
 const relevant = [
+  "stop-color",
+  "stop-opacity",
   ...presentation,
   ...Object.keys(effects),
   "color",

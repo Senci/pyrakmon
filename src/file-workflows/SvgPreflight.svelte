@@ -114,7 +114,9 @@
                   style:background={group.color}
                 ></span>
                 <span class="color">
-                  {group.color ?? "No stroke, fill only"}
+                  {group.color === "gradient"
+                    ? "Gradient"
+                    : (group.color ?? "No stroke, fill only")}
                 </span>
                 <span>
                   {group.count}

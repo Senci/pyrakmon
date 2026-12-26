@@ -26,6 +26,7 @@ const rows = [
     ([id, name, , key]) =>
       ["Tools", key, name, id, [key.toLowerCase()]] as const,
   ),
+  ["Tools", "Shift T", "Add text", "text", ["shift+t"]],
   ["Navigate", "Q / W", "Previous / next object or node", "step", ["q", "w"]],
   [
     "Navigate",

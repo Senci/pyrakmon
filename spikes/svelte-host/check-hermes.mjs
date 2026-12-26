@@ -318,6 +318,26 @@ try {
         shapes,
         { timeout: 5000 },
       );
+      // Hermes denies installed fonts, so text must work from a font file.
+      await stage.evaluate((element) => element.focus());
+      await page.keyboard.press("Shift+T");
+      await page
+        .locator('dialog[aria-label="Add text"] input[type="file"]')
+        .setInputFiles(
+          fileURLToPath(
+            new URL(
+              "../../node_modules/@fontsource/inter/files/inter-latin-400-normal.woff",
+              import.meta.url,
+            ),
+          ),
+        );
+      await page.keyboard.type("Tag");
+      await page
+        .locator('dialog[aria-label="Add text"] button:enabled', {
+          hasText: "Add to drawing",
+        })
+        .click({ timeout: 10000 });
+      await stage.locator(".paper #Tag").waitFor({ state: "attached" });
       const pasted = await markup();
       await page.keyboard.press("Control+s");
       let project;
@@ -338,7 +358,7 @@ try {
       assert.equal(await markup(), pasted, "window reload keeps the artwork");
       assert.deepEqual(errors, []);
       console.log(
-        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo, nudge, clipboard, project save, and recovery across remount and reload",
+        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo, nudge, clipboard, text from a font file, project save, and recovery across remount and reload",
       );
     }
   } else if (curve) {

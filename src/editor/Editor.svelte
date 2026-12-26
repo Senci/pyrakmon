@@ -673,6 +673,13 @@
     repeatPreview = null;
     pendingReplacement = null;
   }
+  function insertText(next: DocumentSession, added: SnapshotSelection) {
+    selectionUndo.set(next.committed, { paths, message: "Undid text" });
+    session = next;
+    selection = added;
+    setTool("select");
+    report("Text added as an outline. Drag it, or set its place in Inspector.");
+  }
   async function acceptDocument(next: DocumentSession, change: FileChange) {
     if (change !== "resize" && hasUnexportedChanges) {
       pendingReplacement = { session: next, change, selection: null };
@@ -1321,6 +1328,9 @@
       case "rename":
         void renameSelection();
         break;
+      case "text":
+        files?.openText();
+        break;
       case "save":
         files?.saveProjectCopy();
         break;
@@ -1501,6 +1511,13 @@
               </kbd>{/if}
           </button>
         {/each}
+        <button
+          aria-label="Add text"
+          title="Add text (Shift T)"
+          onclick={() => files?.openText()}
+        >
+          <Icon name="type" />
+        </button>
       </div>
       <div
         class="tool-group actions"
@@ -1892,6 +1909,7 @@
     {session}
     onSession={acceptDocument}
     onSelect={(next) => (selection = next)}
+    onText={insertText}
     showControls={false}
     preflightBeforeExport={prefs.preflight}
     onStatus={report}

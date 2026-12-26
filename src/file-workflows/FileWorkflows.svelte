@@ -3,6 +3,7 @@
   import DocumentSize from "./DocumentSize.svelte";
   import LaserPrep from "./LaserPrep.svelte";
   import SvgPreflight from "./SvgPreflight.svelte";
+  import TextDialog from "../text/TextDialog.svelte";
   import type { DocumentSession } from "../document/session";
   import type { SnapshotSelection } from "../document/selection";
   import {
@@ -21,6 +22,7 @@
     onExport: (copy: SvgCopy) => void;
     onStatus?: (message: string, error: boolean) => void;
     onSelect?: (selection: SnapshotSelection) => void;
+    onText?: (next: DocumentSession, selection: SnapshotSelection) => void;
     preflightBeforeExport?: boolean;
     showControls?: boolean;
   }
@@ -31,6 +33,7 @@
     onExport,
     onStatus,
     onSelect,
+    onText,
     preflightBeforeExport = false,
     showControls = true,
   }: Props = $props();
@@ -41,6 +44,7 @@
   let sizeDialog: ReturnType<typeof DocumentSize>;
   let preflightDialog: ReturnType<typeof SvgPreflight>;
   let laserPrep: ReturnType<typeof LaserPrep>;
+  let textDialog = $state<ReturnType<typeof TextDialog>>();
 
   export function openDocumentSize() {
     sizeDialog.open();
@@ -153,6 +157,10 @@
     input.click();
   }
 
+  export function openText() {
+    textDialog?.open();
+  }
+
   export function openPreflight() {
     preflightDialog.open();
   }
@@ -257,6 +265,9 @@
     </div>
   </dialog>
   <DocumentSize bind:this={sizeDialog} {session} {onSession} {onStatus} />
+  {#if onText}
+    <TextDialog bind:this={textDialog} {session} onInsert={onText} />
+  {/if}
   <SvgPreflight
     bind:this={preflightDialog}
     snapshot={session.committed}

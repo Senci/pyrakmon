@@ -47,6 +47,7 @@ The legacy parity check builds the preview and runs all five Chromium fixtures. 
 
 - SVG authoring with transforms, Bézier handles, linked mandalas, and configurable document sizes
 - Opens SVGs from Inkscape, Illustrator and similar tools by converting styles to attributes; asks before leaving out content it can’t edit, such as text or images
+- Text from installed fonts or a font file, added as outlines
 - Select objects with Shift-click or a directional marquee. In Node (`2`), the contextual controls edit the selected anchors or eligible curves; see [Canvas controls](src/canvas/README.md).
 - The Inspector shows Add, Subtract, Intersect, Xor and Divide for a multi-selection. Select 2–32 closed shapes with a solid fill or outline and the same SVG parent. The commands use the enclosed region, not the stroke width, and do not edit linked instances or open paths. Results are selected; one Undo restores and reselects the operands. See [Boolean geometry](src/geometry/README.md).
 - Theme presets and panel opacity change the workspace, never the authored SVG.
@@ -55,4 +56,4 @@ The legacy parity check builds the preview and runs all five Chromium fixtures. 
 
 ## License
 
-Pyrakmon is [MIT licensed](LICENSE). Third-party notices are retained in `src/geometry/` and `src/ui/`.
+Pyrakmon is [MIT licensed](LICENSE). Third-party notices are retained in `src/geometry/`, `src/swatches/`, `src/text/` and `src/ui/`.

@@ -49,6 +49,12 @@
 - Hidden layers stay in the file, hidden.
 - Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
 
+## Text
+
+- **Add text** (Shift+T) turns typed text into one ordinary outline, sized by the height of a capital letter in the document's unit. Later changes mean adding it again; the letters can't be retyped.
+- Fonts come from the system, after the browser asks once, or from a TTF, OTF or WOFF file. Hermes Desktop denies access to installed fonts, so use a font file there.
+- The browser places each letter, kerning included; `opentype.js` only supplies the outlines. Ligatures are off. Right-to-left and joined scripts, combining marks and letters missing from the font are refused rather than drawn wrong.
+
 ## Laser preflight
 
 - Lists stroke colors with shape count and cut length in mm, because laser software assigns operations by color. **Select** picks every shape of one color. Lengths follow each outline once, without travel, passes or kerf; documents without a physical size show no length.

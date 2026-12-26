@@ -33,6 +33,12 @@
     patternAt,
     propertyFields,
   } from "./properties";
+  import {
+    defineGradient,
+    pruneGradients,
+    readGradient,
+    type Gradient,
+  } from "../document/gradients";
   import RangeField from "./RangeField.svelte";
   import PaintField from "./PaintField.svelte";
   import ColorSwatches from "../swatches/ColorSwatches.svelte";
@@ -300,6 +306,22 @@
     }
   }
 
+  function setGradient(target: PaintTarget, value: Gradient, finish: boolean) {
+    if (!paths?.length || locked || !free) return;
+    try {
+      const art = root.cloneNode(true) as SVGSVGElement;
+      const paint = defineGradient(art, paths, target, value);
+      const painted = changeProperties(art, paths, [[target, paint]]);
+      pruneGradients(painted);
+      status = "";
+      if (finish) apply(painted, paths);
+      else preview(painted);
+    } catch (error) {
+      cancel();
+      report(error);
+    }
+  }
+
   function setStroke(value: number, finish: boolean) {
     if (!paths?.length || locked || !free) return;
     if (!Number.isFinite(value) || value < 0) {
@@ -438,6 +460,8 @@
     disabled={locked || !free}
     commit={(value) => setProperty(target, value)}
     preview={(value) => setProperty(target, value, false)}
+    gradient={readGradient(root, shared ?? "")}
+    onGradient={(value, finish) => setGradient(target, value, finish)}
   />
 {/snippet}
 

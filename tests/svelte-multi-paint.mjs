@@ -63,7 +63,7 @@ await withChromium(async (page) => {
     await type("fill", "url(#x)");
     assert.equal(await markup(), original, "invalid paint changes nothing");
 
-    await text("No stroke");
+    await click(button("No stroke"));
     assert.deepEqual(await attrs("stroke"), ["none", "none", "none"]);
     await click(button("Undo"));
 

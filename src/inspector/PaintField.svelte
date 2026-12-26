@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { PaintTarget } from "../swatches/paint";
-  import { gradientId } from "../document/gradients";
+  import type { Gradient } from "../document/gradients";
+  import GradientField from "./GradientField.svelte";
   import { exactPropertyKey } from "./properties";
   let {
     target,
@@ -9,6 +10,8 @@
     disabled,
     commit,
     preview,
+    gradient = null,
+    onGradient,
   }: {
     target: PaintTarget;
     initial: string;
@@ -17,8 +20,9 @@
     disabled: boolean;
     commit: (value: string) => boolean;
     preview?: (value: string) => void;
+    gradient?: Gradient | null;
+    onGradient?: (value: Gradient, finish: boolean) => void;
   } = $props();
-  const gradient = $derived(!!gradientId(paint));
   const initial = $derived(gradient ? "" : paint);
   let context: CanvasRenderingContext2D | null = null;
   function swatch(paint: string) {
@@ -70,19 +74,47 @@
   <div class="actions">
     <button
       type="button"
+      aria-label={`No ${target}`}
       aria-pressed={initial === "none"}
       onclick={() => commit("none")}
     >
-      No {target}
+      None
     </button>
     <button
       type="button"
+      aria-label={`Inherit ${target}`}
       aria-pressed={!paint && !mixed}
       onclick={() => commit("")}
     >
-      Inherit {target}
+      Inherit
     </button>
+    {#if onGradient}
+      <button
+        type="button"
+        aria-label={`Gradient ${target}`}
+        aria-pressed={!!gradient}
+        onclick={() => {
+          if (!gradient)
+            onGradient(
+              {
+                kind: "linear",
+                angle: 0,
+                stops: [
+                  { offset: 0, color, opacity: 1 },
+                  { offset: 1, color: "#ffffff", opacity: 1 },
+                ],
+              },
+              true,
+            );
+        }}
+      >
+        Gradient
+      </button>
+    {/if}
   </div>
+  {#if gradient && onGradient}
+    <GradientField {target} value={gradient} onChange={onGradient} />
+  {/if}
 </fieldset>
 
 <style>

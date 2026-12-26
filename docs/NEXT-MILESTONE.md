@@ -18,6 +18,7 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Layers: multi-selection, folding, keyboard navigation, renaming and hiding; Inkscape layer names are kept on import.
 - [x] Text as outlines from installed fonts or a font file. Checked against Chromium text with 158 installed fonts.
 - [x] Independent review of `1de1be2`: 19 reproduced defects. 18 are fixed with regression tests; Delete and Cut after clicking a button are intended and now documented.
+- [x] Linear and radial gradients: kept on import, created and edited in the Inspector.
 - [x] Laser preflight: cut length per stroke color and artwork outside the artboard.
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
@@ -29,7 +30,7 @@ The short handover between sessions. Detailed qualification records up to linked
 1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
-4. **Gradients:** edit stops and direction; today they are kept but only replaceable.
+4. **Editable text:** keep the wording and font of added text so it can be retyped; today it is only an outline.
 
 ## Known limits
 

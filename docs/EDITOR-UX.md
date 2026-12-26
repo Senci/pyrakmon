@@ -47,7 +47,7 @@
 - Files already in the editor's subset open exactly as written.
 - Other SVGs are converted: style sheets and inline styles become attributes, `use` copies become ordinary shapes, and editor metadata is dropped. The original file never changes.
 - Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
-- Linear and radial gradients are kept, in one `<defs>` without links between them. They move with their shapes and survive copy and paste. The Inspector shows **Gradient**; choosing a color replaces it. Gradients cannot be edited, combined with Boolean commands or used for Expand Stroke.
+- Linear and radial gradients are kept, in one `<defs>` without links between them. They move with their shapes and survive copy and paste. Shapes with a gradient cannot be combined with Boolean commands, and a gradient stroke cannot be expanded.
 - Hidden layers stay in the file, hidden.
 - Styles are resolved by the browser in an isolated frame that cannot load anything, then written as plain attributes.
 - Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
@@ -57,6 +57,12 @@
 - **Add text** (Shift+T) turns typed text into one ordinary outline, sized by the height of a capital letter in the document's unit. Later changes mean adding it again; the letters can't be retyped.
 - Fonts come from the system, after the browser asks once, or from a TTF, OTF or WOFF file. Hermes Desktop denies access to installed fonts, so use a font file there.
 - The browser places each letter, kerning included; `opentype.js` only supplies the outlines. Ligatures are off. Right-to-left and joined scripts, combining marks and letters missing from the font are refused rather than drawn wrong.
+
+## Gradients
+
+- **Gradient** under Fill or Stroke starts from the current color. Set linear or radial, the angle (0 is left to right, 90 top to bottom), and the color, position and opacity of each stop. Each change is one Undo step; choosing a plain color replaces the gradient.
+- Editing changes only the selected objects, even when others share the gradient. Linked Mandala copies follow their seed.
+- Imported gradients keep their own position and shape until the type or angle changes; such directions show **Custom**.
 
 ## Laser preflight
 

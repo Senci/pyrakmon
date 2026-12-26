@@ -49,6 +49,7 @@
 - Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
 - Linear and radial gradients are kept, in one `<defs>` without links between them. They move with their shapes and survive copy and paste. The Inspector shows **Gradient**; choosing a color replaces it. Gradients cannot be edited, combined with Boolean commands or used for Expand Stroke.
 - Hidden layers stay in the file, hidden.
+- Styles are resolved by the browser in an isolated frame that cannot load anything, then written as plain attributes.
 - Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
 
 ## Text

@@ -94,8 +94,8 @@ await withChromium(async (page) => {
   await drop("illustrator.svg", illustrator);
   assert.equal(await attr("low", "fill"), "#e30613", "class beats element");
   assert.equal(await attr("low", "stroke"), "#1d1d1b");
-  assert.equal(await attr("top", "fill"), "lime", "!important beats inline");
-  assert.equal(await attr("plain", "fill"), "blue");
+  assert.equal(await attr("top", "fill"), "#00ff00", "!important beats inline");
+  assert.equal(await attr("plain", "fill"), "#0000ff");
 
   for (const width of [1280, 400]) {
     await resize(width);
@@ -131,7 +131,7 @@ await withChromium(async (page) => {
   assert.match(await run(`${query(dialog)}.textContent`), /external/);
   await click(`${dialog} .workflow-primary`);
   await waitFor(async () => (await filename()) === "hostile.svg", "opens");
-  assert.equal(await attr("r", "fill"), "red");
+  assert.equal(await attr("r", "fill"), "#ff0000");
   assert.equal(await attr("r", "onclick"), null);
   assert.deepEqual(await run("errors"), [], "no script ran");
 

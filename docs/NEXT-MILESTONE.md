@@ -14,9 +14,10 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
 - [x] Reopen the last artwork after a reload or Hermes route change.
 - [x] Nudge, Select all, Copy/Cut/Paste, Ctrl/Cmd+S and Ctrl/Cmd+Y.
-- [x] Open ordinary SVGs from Inkscape, Illustrator and similar. On 2,795 system SVGs, 510 opened before; 2,417 now open without a visible change (rendered pixels compared) and 364 after listing what is lost, mostly text. One is refused; Chromium cannot draw the other 13 for comparison.
+- [x] Open ordinary SVGs from Inkscape, Illustrator and similar. On 2,795 system SVGs, 510 opened before; 2,418 now open without a visible change (rendered pixels compared) and 363 after listing what is lost, mostly text. One is refused; Chromium cannot draw the other 13 for comparison.
 - [x] Layers: multi-selection, folding, keyboard navigation, renaming and hiding; Inkscape layer names are kept on import.
 - [x] Text as outlines from installed fonts or a font file. Checked against Chromium text with 158 installed fonts.
+- [x] Independent review of `1de1be2`: 19 reproduced defects. 18 are fixed with regression tests; Delete and Cut after clicking a button are intended and now documented.
 - [x] Laser preflight: cut length per stroke color and artwork outside the artboard.
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
@@ -28,13 +29,13 @@ The short handover between sessions. Detailed qualification records up to linked
 1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
-4. **Independent review:** fix the findings on import, text and editor UI code (review of `1de1be2`).
+4. **Gradients:** edit stops and direction; today they are kept but only replaceable.
 
 ## Known limits
 
 - Expand Stroke refuses general Bézier and elliptic curves, dashes and linked art.
 - CMYK is opt-in display conversion, not print proofing. ASE files are not verified in Adobe applications.
-- Recovery keeps one document per browser profile; two open editors overwrite each other's slot.
+- A reload restores its own tab's document. A new tab opens whichever document was edited last.
 
 ## Release gate
 

@@ -2,64 +2,169 @@
 
 ![Pyrakmon banner: a forge smith, a vector rosette, and an engraved disk](docs/assets/pyrakmon-banner.png)
 
-An SVG-first drawing and laser-preparation workspace. The same Svelte editor builds as a standalone browser file and a Hermes Desktop plugin.
+[![Release](https://img.shields.io/github/v/release/Senci/pyrakmon?labelColor=1e1033&color=8b5cf6&style=flat-square)](https://github.com/Senci/pyrakmon/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/Senci/pyrakmon/quality.yml?branch=main&label=CI&labelColor=1e1033&style=flat-square)](https://github.com/Senci/pyrakmon/actions/workflows/quality.yml)
+[![Hermes 1.1.1 or newer](https://img.shields.io/badge/Hermes-%3E=_1.1.1-8b5cf6?labelColor=1e1033&style=flat-square)](https://github.com/NousResearch/hermes-agent)
+[![MIT license](https://img.shields.io/badge/license-MIT-8b5cf6?labelColor=1e1033&style=flat-square)](LICENSE)
+[![Stars](https://img.shields.io/github/stars/Senci/pyrakmon?labelColor=1e1033&color=8b5cf6&style=flat-square)](#star-history)
 
-## Use it in Hermes Desktop
+**An SVG drawing and laser-preparation workspace, in Hermes Desktop or as a single browser file.**
+
+> Pyrakmon is one of the three Cyclopes at Vulcan's forge in the *Aeneid*. One eye, excellent aim. This one works in millimetres.
+
+[Install](#install) | [Use](#use) | [Settings](#settings) | [How it works](#how-it-works) | [Safety](#safety-and-privacy) | [Troubleshooting](#limits-and-troubleshooting) | [Docs](#documentation) | [Development](#development)
+
+## What it does
+
+- **Draws in real units.** Rectangles, ellipses and Bezier paths, with a document size that survives the export.
+- **Builds mandalas.** Edit one seed and every copy follows. Remove or restore single shapes without breaking the link.
+- **Combines shapes.** Add, Subtract, Intersect, Xor, Divide, and Expand Stroke.
+- **Keeps things tidy.** Align, distribute, snap to the grid, group, stack, and paint across a selection.
+- **Handles colour.** Swatches, editable palettes, an eyedropper, and ASE import and export.
+- **Checks before the laser does.** SVG preflight, bed presets and a read-only G-code preview.
+
+![The editor with the Curled Interlace sample](hermes-plugin/docs/assets/editor.png)
+
+## Install
+
+**In Hermes Desktop** (1.1.1 or newer):
 
 ```sh
 hermes plugins install "https://github.com/Senci/pyrakmon.git#hermes-plugin" --enable
 ```
 
-Then switch it on under **Hermes Market → Plugins → Installed**. It needs Hermes 1.1.1 or later. See the [plugin README](hermes-plugin/README.md) for screenshots, shortcuts, data access and upgrading from 1.0.0, whose plugin id was `pyrakmon-svelte`.
+The desktop half of a plugin starts switched off. In Hermes Desktop open **Capabilities > Plugins** and switch on
+**Pyrakmon**. If Hermes was already running, restart the backend or the app once so the plugin's routes load.
 
-## Run Pyrakmon locally
+Later: `hermes plugins update pyrakmon` updates it, `hermes plugins remove pyrakmon` removes it. Coming from 1.0.0? The plugin id
+changed, so [remove the old folder](hermes-plugin/README.md#upgrading-from-100) first.
+
+**In a browser:** download `pyrakmon-browser.html` from the
+[latest release](https://github.com/Senci/pyrakmon/releases/latest) and open it in Chromium. It is one file and needs no
+server.
+
+## Use
+
+Pick something from **Samples**, or open or drop an SVG. Click the canvas once, then use the keyboard:
+
+| Key | Action | Key | Action |
+|---|---|---|---|
+| `1` | Select | `Z` / `Shift+Z` | undo / redo |
+| `2` | Node | `F` | fit the canvas |
+| `3` | Pan | `G` | grid |
+| `4` / `5` | rectangle / ellipse | `T` | Mandala |
+| `P` | Pen | `E` | export an SVG copy |
+| `S` / `A` | Inspector / Layers | `?` | all shortcuts |
+
+Hermes keeps some combinations such as `Ctrl+Z` for itself. The
+[plugin README](hermes-plugin/README.md#shortcuts) lists what to use instead.
+
+| Save as | Keeps |
+|---|---|
+| SVG (`E`) | artwork and physical size, but not the editor's mandala links |
+| Project (`Ctrl+S` or `Cmd+S`) | everything, for further editing |
+
+Neither overwrites the file you opened.
+
+![Editing the seed of a linked mandala changes every copy](hermes-plugin/docs/assets/mandala-seed.png)
+
+## Settings
+
+Press `,` in the editor.
+
+| Setting | What it changes |
+|---|---|
+| Theme and panel opacity | the workspace, never your artwork |
+| Reopen last artwork on start | whether the editor keeps your last artwork in the browser's storage |
+
+## How it works
+
+```mermaid
+flowchart LR
+  S["src/<br/>one Svelte editor"] --> B["pyrakmon-browser.html<br/>works from disk"]
+  S --> H["hermes-plugin/<br/>page in Hermes Desktop"]
+  F["SVG"] --> S
+  S --> E["SVG, same physical size"]
+```
+
+Geometry and units are independent of the interface and of Hermes, so both builds export the same file. Module notes:
+[canvas](src/canvas/README.md), [document](src/document/README.md), [geometry](src/geometry/README.md),
+[inspector](src/inspector/README.md), [file workflows](src/file-workflows/README.md).
+
+## Safety and privacy
+
+- No network access, telemetry, shell commands or credentials.
+- The editor reads only files you open, drop or paste. Exports are ordinary downloads.
+- Preferences and the last artwork stay in the browser's `localStorage`, also after you remove the plugin.
+
+## Limits and troubleshooting
+
+- **Pyrakmon does not control lasers.** It suggests no power or speed and exports no G-code. The preview covers linear XY
+  moves and stops at the first command it does not know.
+- Tested on Linux only, with Chromium and Hermes Desktop 1.1.1.
+- Undo history ends when you reload or leave the page. The artwork stays.
+- Two open editors share one recovery slot. The last edit wins.
+- Boolean operations take 2 to 32 closed shapes with a solid fill or outline. Expand Stroke handles straight paths,
+  circles and circular arcs.
+
+![Laser Prep: a read-only toolpath preview](hermes-plugin/docs/assets/laser-prep.png)
+
+## Documentation
+
+| Document | Read this when you want to |
+|---|---|
+| [Plugin README](hermes-plugin/README.md) | use Pyrakmon in Hermes: shortcuts, data access, upgrading |
+| [Editor UX](docs/EDITOR-UX.md) | see the interaction rules and how editing was refined |
+| [Project status](docs/NEXT-MILESTONE.md) | see what is done, next and untested |
+| [Releases](https://github.com/Senci/pyrakmon/releases) | see what changed |
+
+## Development
+
+Needs [Bun](https://bun.sh) and Node.js. The full check also needs Chromium and [Trivy](https://trivy.dev) on `PATH`.
 
 ```sh
 bun install --frozen-lockfile
-bun run build
+bun run build                            # then open build/pyrakmon/browser/index.html
+bun run check:quality                    # types, lint, format, unit and browser tests, security scan
+bash scripts/rebuild-hermes-plugin.sh    # src -> hermes-plugin/desktop/plugin.js
 ```
 
-Open `build/pyrakmon/browser/index.html` in Chromium. It works from disk without a server. Start with a sample or open/drop an SVG. The Samples menu includes Flowing Ribbon, Curled Interlace and Asymmetric Wave: 120 × 120 mm linked mandalas made from open strokes, with no border rings. Open Mandala → Edit seed to change every copy. SVG export preserves the artwork and size, but reopens as ordinary SVG without the editor’s links. Export never overwrites the source.
+Commit the source and the rebuilt bundle together: CI fails if they differ.
 
-`hermes-plugin/` is the installable Hermes package (`pyrakmon`). Its `desktop/plugin.js` is built from `src/`: after a source change, run `bash scripts/rebuild-hermes-plugin.sh` and commit the result. CI fails when it is stale.
-
-## Verify
-
-`bun run check:quality` runs strict typechecking, lint, formatting, unit tests, production bundles, Chromium interaction tests and Trivy. It requires Bun, Node.js, Chromium and Trivy on `PATH`.
-
-GitHub CI runs these checks only in the public repository, on a standard GitHub-hosted Linux runner. It does not publish artifacts or deploy anything.
+To test the plugin in an unmodified Hermes Desktop, with an isolated home and a private display:
 
 ```sh
-bash scripts/with-private-display.sh node spikes/svelte-host/check-package.mjs /path/to/hermes-agent/apps/desktop [screenshot-dir]
+bash scripts/with-private-display.sh node spikes/svelte-host/check-package.mjs <hermes-agent>/apps/desktop [screenshot-dir]
 ```
 
-This acceptance run loads `hermes-plugin/` into an unmodified Hermes Desktop and prints a pass/fail table. It uses an isolated home and a private Xvfb display. Set `XVFB` if it isn't on `PATH`. It requires an already built Hermes Desktop checkout with Electron and Playwright installed.
+It needs a built Hermes Desktop checkout with Electron and Playwright, and Xvfb. The editor that came before the Svelte
+version is in `prototype/`; `bash scripts/check-prototype.sh` still tests it.
 
-## Run the baseline
+## The family
 
-```sh
-python3 scripts/bundle_prototype.py
-```
+Seven projects for [Hermes Agent](https://github.com/NousResearch/hermes-agent), one purple aesthetic.
 
-Open `build/preview.html` in Chromium or the Hermes preview pane. `prototype/plugin.mjs` contains the same editor with a thin Hermes route adapter.
+| Project | What it does |
+|---|---|
+| [Kanban Graph](https://github.com/Senci/hermes-kanban-graph) | Live dependency graph of your kanban boards |
+| [Logbuch](https://github.com/Senci/hermes-logbuch) | Your sessions, ranked by value, with a weekly digest |
+| [Mergeable](https://github.com/Senci/hermes-mergeable) | GitLab merge requests and Renovate audits |
+| [Lavish Status](https://github.com/Senci/hermes-lavish-status) | Status bar badge for reviews that wait on you |
+| [Epeios](https://github.com/Senci/hermes-epeios) | Turns ideas into tested Svelte apps |
+| **Pyrakmon** (you are here) | SVG drawing and laser preparation |
+| [Hygieia](https://github.com/Senci/hygieia) | Audits and trims a Hermes setup |
 
-## Checks
+## Star history
 
-```sh
-bash scripts/check-prototype.sh
-```
+One chart for the whole family. A star moves the line.
 
-The legacy parity check builds the preview and runs all five Chromium fixtures. It requires Python 3, Chromium, and a recent Node.js with built-in `WebSocket`.
-
-## Current scope
-
-- SVG authoring with transforms, Bézier handles, linked mandalas, and configurable document sizes
-- Select objects with Shift-click or a directional marquee. In Node (`2`), the contextual controls edit the selected anchors or eligible curves; see [Canvas controls](src/canvas/README.md).
-- The Inspector shows Add, Subtract, Intersect, Xor and Divide for a multi-selection. Select 2–32 closed shapes with a solid fill or outline and the same SVG parent. The commands use the enclosed region, not the stroke width, and do not edit linked instances or open paths. Results are selected; one Undo restores and reselects the operands. See [Boolean geometry](src/geometry/README.md).
-- Theme presets and panel opacity change the workspace, never the authored SVG.
-- Laser bed presets, SVG preflight, and read-only linear XY G-code preview
-- No connection to a laser, power/speed recommendation, or machine-ready G-code export
+<a href="https://star-history.com/#Senci/hermes-kanban-graph&Senci/hermes-logbuch&Senci/hermes-mergeable&Senci/hermes-lavish-status&Senci/hermes-epeios&Senci/pyrakmon&Senci/hygieia&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=Senci/hermes-kanban-graph,Senci/hermes-logbuch,Senci/hermes-mergeable,Senci/hermes-lavish-status,Senci/hermes-epeios,Senci/pyrakmon,Senci/hygieia&type=Date&theme=dark">
+    <img alt="Star history of the seven projects" src="https://api.star-history.com/svg?repos=Senci/hermes-kanban-graph,Senci/hermes-logbuch,Senci/hermes-mergeable,Senci/hermes-lavish-status,Senci/hermes-epeios,Senci/pyrakmon,Senci/hygieia&type=Date">
+  </picture>
+</a>
 
 ## License
 
-Pyrakmon is [MIT licensed](LICENSE). Third-party notices are retained in `src/geometry/` and `src/ui/`.
+[MIT](LICENSE). Third-party notices are kept in `src/geometry/`, `src/swatches/` and `src/ui/`.

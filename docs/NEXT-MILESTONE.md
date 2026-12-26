@@ -23,7 +23,7 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 
-`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed on `c026ee1` in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, text from a font file, styled SVG import, project save, and recovery across a route change and window reload.
+`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed on `1b30dcc` in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, text from a font file, styled SVG import, project save, and recovery across a route change and window reload.
 
 ## Next
 

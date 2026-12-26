@@ -9,7 +9,7 @@
   } from "../canvas/precision";
   import { paperUnit } from "../document/units";
   import TransformFields from "../inspector/TransformFields.svelte";
-  import { editable, type Point } from "../canvas/scene";
+  import { editable, isHidden, type Point } from "../canvas/scene";
   import LayerList, { type Layer } from "./LayerList.svelte";
   import { cleanName, uniqueName } from "../document/names";
   import { changeProperties, isLocked } from "../inspector/properties";
@@ -377,6 +377,11 @@
           !isLocked(root, path)
             ? node.id
             : null,
+        hidden:
+          path.length && !isLocked(root, path)
+            ? node.getAttribute("display") === "none"
+            : null,
+        dimmed: isHidden(root, path),
         parent:
           node.hasAttribute("data-vs-mandala") ||
           Array.from(node.children).some((_, i) =>
@@ -559,6 +564,41 @@
   function selectLayers(next: readonly ElementPath[]) {
     cancelEdit();
     canvas?.select(next);
+  }
+  /** A row inside the selection acts on all of it, like dragging does. */
+  function hideLayers(path: ElementPath, hide: boolean) {
+    const targets = selected.has(path.join(".")) ? paths : [path];
+    hideObjects(targets, hide);
+  }
+  function hideObjects(targets: readonly ElementPath[], hide: boolean) {
+    if (
+      session.draft ||
+      canvas?.isGestureActive() ||
+      !targets.length ||
+      targets.some((path) => !path.length || isLocked(root, path))
+    )
+      return false;
+    const before = paths;
+    const next = commitDocument(
+      session,
+      snapshotSVG(
+        committed.name,
+        changeProperties(root, targets, [["display", hide ? "none" : ""]]),
+      ),
+    );
+    if (next === session) return false;
+    selectionUndo.set(next.committed, {
+      paths: before,
+      message: hide ? "Undid hide" : "Undid show",
+    });
+    session = next;
+    selection = bindSelection(next.committed, before);
+    report(
+      hide
+        ? "Hidden. The artwork stays in the file; show it again in Layers."
+        : "Shown",
+    );
+    return true;
   }
   function renameLayer(path: ElementPath, text: string) {
     if (session.draft) return;
@@ -1270,6 +1310,14 @@
         cancelEdit();
         canvas?.selectAll();
         break;
+      case "hide":
+        handled = hideObjects(
+          paths,
+          paths.some(
+            (path) => nodeAt(root, path)?.getAttribute("display") !== "none",
+          ),
+        );
+        break;
       case "rename":
         void renameSelection();
         break;
@@ -1570,6 +1618,7 @@
           documentName={committed.name}
           onSelect={selectLayers}
           onRename={renameLayer}
+          onHide={hideLayers}
           onContext={openContextMenu}
         />
         {#each mandalaPanels as layer (layer.key)}

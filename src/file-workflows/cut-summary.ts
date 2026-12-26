@@ -95,6 +95,7 @@ export function summarizeCuts(root: SVGSVGElement, physical: boolean) {
     const slack = 1e-4 * Math.max(width, height);
     const fromScreen = art.getScreenCTM()?.inverse();
     for (const node of art.querySelectorAll<SVGGeometryElement>(shapes)) {
+      if (!node.checkVisibility()) continue;
       const path = pathOf(art, node);
       const screen = node.getScreenCTM();
       if (!fromScreen || !screen) continue;

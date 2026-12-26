@@ -10,6 +10,10 @@
     /** The SVG `id`, or null where a name can't be set. */
     readonly name: string | null;
     readonly parent: boolean;
+    /** Hidden itself; null where it can't be changed. */
+    readonly hidden: boolean | null;
+    /** Hidden itself or by a parent group. */
+    readonly dimmed: boolean;
   }
 </script>
 
@@ -24,6 +28,7 @@
     documentName,
     onSelect,
     onRename,
+    onHide,
     onContext,
   }: {
     layers: readonly Layer[];
@@ -32,6 +37,7 @@
     documentName: string;
     onSelect: (paths: readonly ElementPath[]) => void;
     onRename: (path: ElementPath, name: string) => void;
+    onHide: (path: ElementPath, hide: boolean) => void;
     onContext: (row: HTMLElement, path: ElementPath, event: MouseEvent) => void;
   } = $props();
 
@@ -136,6 +142,8 @@
     } else if (event.key === "ArrowRight") fold(layer, false);
     else if (event.key === "ArrowLeft") fold(layer, true);
     else if (event.key === "F2") void rename(layer.path);
+    else if (event.key === "H" && layer.hidden !== null)
+      onHide(layer.path, !layer.hidden);
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -144,7 +152,10 @@
 
 <div class="rows" bind:this={list}>
   {#each rows as layer (layer.key)}
-    <div class="row" style:--depth={Math.min(5, layer.path.length)}>
+    <div
+      class={["row", { dimmed: layer.dimmed, hides: layer.hidden }]}
+      style:--depth={Math.min(5, layer.path.length)}
+    >
       {#if layer.parent && layer.path.length}
         <button
           type="button"
@@ -188,6 +199,18 @@
           <Icon name={layer.icon} size={15} />
           <span>{layer.label}</span>
         </button>
+        {#if layer.hidden !== null}
+          <button
+            type="button"
+            class="eye"
+            tabindex="-1"
+            aria-label={`${layer.hidden ? "Show" : "Hide"} ${layer.label}`}
+            title={layer.hidden ? "Show (Shift H)" : "Hide (Shift H)"}
+            onclick={() => onHide(layer.path, !layer.hidden)}
+          >
+            <Icon name={layer.hidden ? "eye-off" : "eye"} size={14} />
+          </button>
+        {/if}
       {/if}
     </div>
   {/each}
@@ -245,6 +268,35 @@
     background: #0003;
     color: var(--vs-accent);
     box-shadow: inset 3px 0 var(--vs-accent);
+  }
+  .dimmed .layer {
+    opacity: 0.5;
+  }
+  .eye {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 2px;
+    display: grid;
+    place-items: center;
+    inline-size: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    background: var(--vs-panel, #171d20);
+    color: var(--vs-muted);
+    opacity: 0;
+    cursor: pointer;
+  }
+  .row:is(:hover, :focus-within, .hides) .eye {
+    opacity: 1;
+  }
+  .eye:hover {
+    color: var(--vs-accent);
+  }
+  @media (hover: none) {
+    .eye {
+      opacity: 1;
+    }
   }
   input {
     box-sizing: border-box;

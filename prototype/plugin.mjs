@@ -29,7 +29,7 @@ const geometry = new Map(
   }),
 );
 const common =
-  "id fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity transform vector-effect".split(
+  "id fill fill-opacity fill-rule stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset opacity display transform vector-effect".split(
     " ",
   );
 function allowed(tag, key) {
@@ -43,6 +43,8 @@ function checkValue(key, value) {
     )
   )
     throw Error("Only solid colors or none are supported for " + key + ".");
+  if (key === "display" && !/^(?:none|inline)$/.test(value.trim()))
+    throw Error("Only display none or inline is supported.");
   if (/[\\<>]/.test(value) || /url\s*\(/i.test(value))
     throw Error("Unsupported value for " + key + ".");
 }

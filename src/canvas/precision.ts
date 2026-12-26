@@ -34,7 +34,7 @@ export function artworkBounds(
   for (const path of paths) {
     const node = graphics(root, path);
     const toScreen = node?.getScreenCTM();
-    if (!node || !toScreen) return null;
+    if (!node || !toScreen || !node.checkVisibility()) return null;
     const box = node.getBBox();
     const matrix = fromScreen.multiply(toScreen);
     const points = [

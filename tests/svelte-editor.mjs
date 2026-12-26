@@ -966,7 +966,7 @@ suite: try {
   assert.equal(await get(output, "getAttribute('opacity')"), "0.63");
   assert.equal(await count(selectedLayers), 1);
   await click("Export SVG copy");
-  await pressText("Export SVG copy anyway");
+  await pressText("Export SVG copy");
   const booleanSvg = await waitFor(
     () =>
       readFile(join(downloads, "boolean-edited.svg"), "utf8").catch(() => null),
@@ -1058,7 +1058,7 @@ suite: try {
       downloadPath: folder,
     });
     await pointerClick(button("Export SVG copy"));
-    await pressText("Export SVG copy anyway");
+    await pressText("Export SVG copy");
     return waitFor(
       () =>
         readFile(join(folder, "grouped-edited.svg"), "utf8").catch(() => null),
@@ -1246,8 +1246,7 @@ suite: try {
       downloadPath: folder,
     });
     await pointerClick(button("Export SVG copy"));
-    if (await opened("Laser preflight"))
-      await pressText("Export SVG copy anyway");
+    if (await opened("Laser preflight")) await pressText("Export SVG copy");
     return waitFor(
       () =>
         readFile(join(folder, `${name}${suffix}-edited.svg`), "utf8").catch(
@@ -1595,7 +1594,7 @@ suite: try {
       downloadPath: folder,
     });
     await pointerClick(button("Export SVG copy"));
-    await pressText("Export SVG copy anyway");
+    await pressText("Export SVG copy");
     const expanded = await waitFor(
       () =>
         readFile(join(folder, "stroke-edited.svg"), "utf8").catch(() => null),
@@ -1811,7 +1810,7 @@ suite: try {
     });
     const download = async (filename) => {
       await pointerClick(button("Export SVG copy"));
-      await pressText("Export SVG copy anyway");
+      await pressText("Export SVG copy");
       const path = join(folder, filename);
       const svg = await waitFor(async () => {
         const text = await readFile(path, "utf8").catch(() => "");
@@ -1899,8 +1898,7 @@ suite: try {
       downloadPath: downloads,
     });
     await click("Export SVG copy");
-    if (await opened("Laser preflight"))
-      await pressText("Export SVG copy anyway");
+    if (await opened("Laser preflight")) await pressText("Export SVG copy");
     const coasterDownload = await waitFor(async () => {
       try {
         const svg = await readFile(coasterFile, "utf8");
@@ -2003,7 +2001,7 @@ suite: try {
           });
           await pointerClick(button("Export SVG copy"));
           if (await opened("Laser preflight"))
-            await pressText("Export SVG copy anyway");
+            await pressText("Export SVG copy");
           const stem = step === "reopened" ? `${id}-edited` : id;
           const path = join(folder, `${stem}-edited.svg`);
           const text = await waitFor(

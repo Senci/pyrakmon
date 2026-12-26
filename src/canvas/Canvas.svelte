@@ -38,6 +38,7 @@
     editable,
     graphics,
     inverse,
+    isHidden,
     key,
     nearbyStroke,
     prefix,
@@ -561,7 +562,7 @@
       return true;
     }
     const paths = Array.from(committedArt.children, (_, i) => [i]).filter(
-      (path) => editable(committedArt, path),
+      (path) => editable(committedArt, path) && !isHidden(committedArt, path),
     );
     if (!paths.length) return false;
     if (tool !== "select") tool = "select";
@@ -575,7 +576,8 @@
     offset: (index: number) => Point,
   ) {
     const toScreen = graphic.getScreenCTM();
-    if (!toScreen) return null;
+    // Hidden artwork has no measurable coordinates, and nobody sees it move.
+    if (!toScreen || paths.some((path) => isHidden(root, path))) return null;
     let changed = false;
     for (const [i, path] of paths.entries()) {
       const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
@@ -599,6 +601,8 @@
     if (!toScreen || !paths.length || paths.some((path) => !path.length))
       return "Select objects to transform.";
     const root = readSnapshot(session.committed);
+    if (paths.some((path) => isHidden(root, path)))
+      return "Show the hidden objects first.";
     let changed = false;
     for (const path of paths) {
       const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));

@@ -187,20 +187,11 @@ export function convertSVG(text: string): ConvertedSVG {
       return;
     }
     const css = cascade(node, rules);
-    if (css.get("display") === "none") {
-      if (node.querySelector("*") || geometry[name] || named[name])
-        omitted.add("hidden objects");
-      return;
-    }
     const visibility = css.get("visibility");
     const hidden = visibility
       ? visibility === "hidden" || visibility === "collapse"
       : context.hidden;
     const container = containers.has(name);
-    if (hidden && !container && name !== "use") {
-      omitted.add("hidden objects");
-      return;
-    }
     if (!container && name !== "use" && !geometry[name]) {
       omitted.add(named[name] ?? `unsupported <${name}> elements`);
       return;
@@ -218,6 +209,9 @@ export function convertSVG(text: string): ConvertedSVG {
       const value = node.getAttribute(key);
       if (value !== null && name !== "svg") next.setAttribute(key, value);
     }
+    // Shapes in a hidden group can turn themselves visible, so leaves decide.
+    if (css.get("display") === "none" || (hidden && next.localName !== "g"))
+      next.setAttribute("display", "none");
     const inner = paint(node, next, css, context, hidden);
     const steps = [node.getAttribute("transform")?.trim() ?? ""];
     if (name === "use" || name === "svg") {

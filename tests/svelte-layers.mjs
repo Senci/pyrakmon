@@ -115,9 +115,55 @@ await withChromium(async (page) => {
     assert.deepEqual(await layers(), ["From-canvas"]);
     await click(button("Undo"));
     assert.equal(await markup(), original);
+
+    // Hide
+    const painted = (id) =>
+      run(
+        `${query(artwork)}.querySelector('#${id}').getBoundingClientRect().width > 0`,
+      );
+    await click(row("a"));
+    await click(button("Hide a"));
+    assert.equal(await painted("a"), false);
+    assert.deepEqual(await layers(), ["a"], "still selected, to show it again");
+    await run(`${query(stage)}.focus()`);
+    const hiddenMarkup = await markup();
+    await key("ArrowRight");
+    assert.equal(
+      await markup(),
+      hiddenMarkup,
+      "hidden artwork can't be nudged",
+    );
+    await key("a", ctrl);
+    assert.deepEqual(
+      await layers(),
+      ["box", "rect", "e"],
+      "Select all skips hidden objects",
+    );
+    await click(button("Export SVG copy"));
+    const exported = await page.download(`layers-${width}-edited.svg`);
+    assert.match(exported, /id="a"[^>]*display="none"/);
+    await click(row("a"));
+    await run(`${query(stage)}.focus()`);
+    await key("h", shift);
+    assert.equal(await painted("a"), true);
+    await click(button("Undo"));
+    await click(button("Undo"));
+    assert.equal(await markup(), original);
+
+    await click(row("box"));
+    await click(button("Hide box"));
+    assert.equal(await painted("c"), false, "a group hides its children");
+    assert.equal(
+      await run(
+        `${query(row("b"))}.closest('.row').classList.contains('dimmed')`,
+      ),
+      true,
+    );
+    await click(button("Undo"));
+    assert.equal(await markup(), original);
     await frames();
   }
 });
 console.log(
-  "PASS layers: Ctrl/Shift selection, folding, arrow keys, renaming and Undo at 1280 and 400 px",
+  "PASS layers: Ctrl/Shift selection, folding, arrow keys, renaming, hiding and Undo at 1280 and 400 px",
 );

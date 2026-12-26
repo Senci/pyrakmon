@@ -38,7 +38,7 @@ await withChromium(async (page) => {
     ]);
     assert.match(
       await run(`${query(dialog)}.innerText`),
-      /1 objects? reaching outside the artboard/,
+      /1 object outside the artboard/,
     );
     assert.equal(
       await run(`document.querySelectorAll('body > div[inert]').length`),
@@ -60,6 +60,18 @@ await withChromium(async (page) => {
   );
   await openPreflight();
   assert.deepEqual(await colors(), ["#ff0000 1 shape"], "no invented mm");
+  await run(`${query(dialog)}.close()`);
+
+  // Hidden work isn't counted, but is mentioned.
+  await drop(
+    "hidden.svg",
+    `<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm" viewBox="0 0 10 10" stroke="red"><path d="M0 0H5V5Z" display="none"/><path d="M1 1H5"/></svg>`,
+  );
+  await openPreflight();
+  assert.deepEqual(await colors(), ["#ff0000 1 shape · 4.0 mm"]);
+  const review = await run(`${query(dialog)}.innerText`);
+  assert.match(review, /1 hidden object\n/);
+  assert.match(review, /1 open path\n/);
   await run(`${query(dialog)}.close()`);
 
   // Tiny holes and rounded corners stay accurate, also when squeezed.

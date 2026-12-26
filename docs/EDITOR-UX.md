@@ -33,7 +33,7 @@
 ## Everyday editing
 
 - **Arrow keys** nudge objects by one SVG user unit, or ten with Shift. A run of nudges on one selection is a single Undo step.
-- **Layers:** Ctrl/Cmd-click adds or removes a row, Shift-click selects a range. Arrow keys move between rows; Left and Right fold groups. F2 or a double-click renames an object. The name is stored as the SVG `id`, so it survives export; spaces become hyphens and duplicates get a number.
+- **Layers:** Ctrl/Cmd-click adds or removes a row, Shift-click selects a range. Arrow keys move between rows; Left and Right fold groups. F2 or a double-click renames an object. The eye button or Shift+H hides an object with `display="none"`; it stays in the file and in exports, and Select all skips it. The name is stored as the SVG `id`, so it survives export; spaces become hyphens and duplicates get a number.
 - **Position and size** in the Inspector use the document’s unit, measured from the artboard corner to the shape outline without its stroke. Fields accept a decimal comma and other units (`1in`). They apply to one object or the whole selection, as do Rotate 90° and Flip. Resizing scales the stroke too, like the canvas handles.
 - **Ctrl/Cmd+A** selects all top-level objects, or every node in Node mode.
 - **Ctrl/Cmd+C, X and V** use plain SVG text. Paste keeps position and physical size, also between documents with different scales. Copies of linked Mandalas become ordinary shapes; Cut refuses linked artwork.
@@ -46,6 +46,7 @@
 - Files already in the editor's subset open exactly as written.
 - Other SVGs are converted: style sheets and inline styles become attributes, `use` copies become ordinary shapes, and editor metadata is dropped. The original file never changes.
 - Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
+- Hidden layers stay in the file, hidden.
 - Scripts never run and external content is never loaded. The 1,500-element limit also applies after expansion.
 
 ## Laser preflight

@@ -81,6 +81,16 @@ await withChromium(async (page) => {
   assert.equal(await status(), "SVG document", "exports reopen strictly");
   assert.equal(await markup(), imported);
 
+  // Hidden layers stay in the file, hidden, without a question.
+  await drop(
+    "hidden.svg",
+    `<svg ${ns} viewBox="0 0 20 10"><g id="off" style="display:none"><rect id="in" width="4" height="4"/></g><g visibility="hidden"><rect id="dark" width="4" height="4"/><rect id="lit" visibility="visible" x="8" width="4" height="4"/></g></svg>`,
+  );
+  assert.equal(await attr("off", "display"), "none");
+  assert.equal(await attr("in", "display"), null);
+  assert.equal(await attr("dark", "display"), "none");
+  assert.equal(await attr("lit", "display"), null);
+
   await drop("illustrator.svg", illustrator);
   assert.equal(await attr("low", "fill"), "#e30613", "class beats element");
   assert.equal(await attr("low", "stroke"), "#1d1d1b");

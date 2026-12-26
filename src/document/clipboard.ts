@@ -5,6 +5,7 @@ import {
   type DocumentSession,
   type DocumentSnapshot,
 } from "./session";
+import { unitSize } from "./units";
 import {
   artBox,
   exportSVG,
@@ -12,8 +13,6 @@ import {
   parseSVG,
   readSnapshot,
   snapshotSVG,
-  svgLength,
-  unitsPx,
 } from "./svg";
 
 /** What a missing root attribute means, when the target root sets one. */
@@ -65,21 +64,6 @@ export function copyArtwork(
   for (const node of nodes)
     shellOf(node.parentElement!).append(node.cloneNode(true));
   return exportSVG(out);
-}
-
-/** CSS pixels per user unit, or 1 when the root has no physical size. */
-function unitSize(root: SVGSVGElement) {
-  const [, , width, height] = artBox(root);
-  const sizes = [
-    [root.getAttribute("width"), width],
-    [root.getAttribute("height"), height],
-  ].flatMap(([raw, units]) => {
-    const length = svgLength(raw as string | null);
-    return length
-      ? [(length.value * unitsPx[length.unit]) / (units as number)]
-      : [];
-  });
-  return sizes.length ? Math.min(...sizes) : 1;
 }
 
 /** Paste at the same physical place and size, as one validated undo step. */

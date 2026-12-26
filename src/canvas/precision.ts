@@ -13,6 +13,14 @@ export type LayoutOperation =
   | "horizontal"
   | "vertical";
 
+/** Page-axis box in user units, relative to the artboard corner. */
+export type SelectionBounds = Readonly<{
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}>;
+
 type Bounds = { left: number; top: number; right: number; bottom: number };
 
 /** Project SVG geometry boxes, excluding stroke, effects and editor overlays. */
@@ -102,21 +110,63 @@ export function snapPoint(point: Point, origin: Point): Point {
   return { x: snap(point.x, origin.x), y: snap(point.y, origin.y) };
 }
 
-/** Prepend a parent-space translation without rewriting the existing transform list. */
+const generated =
+  /^(translate|matrix)\(([-\d.e]+(?: [-\d.e]+){1,5})\)(?: (?=\S)|$)/;
+
+/**
+ * Prepend a parent-space transform. Folds into a leading transform of the same
+ * kind, so repeated edits don't grow the list; the authored rest stays literal.
+ */
+export function prependTransform(
+  root: SVGSVGElement,
+  path: ElementPath,
+  map: DOMMatrixReadOnly,
+) {
+  const node = nodeAt(root, path);
+  if (!node) return false;
+  const existing = node.getAttribute("transform")?.trim() ?? "";
+  const plain = (m: DOMMatrixReadOnly) =>
+    [m.a - 1, m.b, m.c, m.d - 1].every((value) => !rounded(value));
+  const empty = (m: DOMMatrixReadOnly) =>
+    plain(m) && !rounded(m.e) && !rounded(m.f);
+  if (empty(map)) return false;
+  let next = map,
+    rest = existing;
+  const lead = existing.match(generated);
+  const numbers = lead?.[2].split(" ").map(Number) ?? [];
+  if (
+    lead &&
+    numbers.every(Number.isFinite) &&
+    (lead[1] === "matrix"
+      ? numbers.length === 6
+      : numbers.length === 2 && plain(map))
+  ) {
+    next = map.multiply(
+      new DOMMatrix(
+        lead[1] === "matrix" ? numbers : [1, 0, 0, 1, numbers[0], numbers[1]],
+      ),
+    );
+    rest = existing.slice(lead[0].length);
+  }
+  const own = empty(next)
+    ? ""
+    : plain(next)
+      ? `translate(${rounded(next.e)} ${rounded(next.f)})`
+      : `matrix(${[next.a, next.b, next.c, next.d, next.e, next.f].map(rounded).join(" ")})`;
+  const value = [own, rest].filter(Boolean).join(" ");
+  if (value) node.setAttribute("transform", value);
+  else node.removeAttribute("transform");
+  return true;
+}
+
 export function translate(
   root: SVGSVGElement,
   path: ElementPath,
   delta: Point,
 ) {
-  const x = rounded(delta.x),
-    y = rounded(delta.y);
-  if (!x && !y) return false;
-  const node = nodeAt(root, path);
-  if (!node) return false;
-  const existing = node.getAttribute("transform");
-  node.setAttribute(
-    "transform",
-    `translate(${x} ${y})${existing ? ` ${existing}` : ""}`,
+  return prependTransform(
+    root,
+    path,
+    new DOMMatrix([1, 0, 0, 1, delta.x, delta.y]),
   );
-  return true;
 }

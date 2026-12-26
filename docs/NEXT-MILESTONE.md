@@ -14,17 +14,17 @@ The short handover between sessions. Detailed qualification records up to linked
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
 - [x] Reopen the last artwork after a reload or Hermes route change.
 - [x] Nudge, Select all, Copy/Cut/Paste, Ctrl/Cmd+S and Ctrl/Cmd+Y.
+- [x] Position, size, rotate and flip for any selection, in the document’s unit.
 - [x] Paint and stroke width for several objects; contextual arrange and Boolean controls; grid snap in the status bar.
 
-`bun run check:quality` passed locally on this work, including Trivy. The Hermes route test uses a stubbed host, not Hermes Desktop.
+`bun run check:quality` passed locally on this work, including Trivy. The native smoke test (`check-hermes.mjs --editor`) passed in an isolated Hermes Desktop: linked editing, SVG export and reopen, nudge, clipboard, project save, and recovery across a route change and window reload.
 
 ## Next
 
-1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`), then native Hermes acceptance of clipboard, recovery and keyboard focus. Pushing needs the owner's approval.
+1. **Qualify this branch:** hosted CI on the exact commit (`t_91ab63ec`). Pushing needs the owner's approval. Repeat the native smoke test on the final commit.
 2. **Merge and release** once both pass. Keep the legacy plugin as the rollback path.
-3. **Numeric position and size** for any selection, in document units.
-4. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
-5. **Docs:** fold the `STAGE-11*` notes into one Swatches reference.
+3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
+4. **Docs:** fold the `STAGE-11*` notes into one Swatches reference.
 
 ## Known limits
 

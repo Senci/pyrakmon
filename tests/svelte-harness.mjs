@@ -198,6 +198,11 @@ export async function withChromium(test) {
       await waitFor(() => run(loaded), `load ${name}`);
       await frames();
     }
+    /** Open the named sidebar if it is closed; compact widths show one at a time. */
+    async function sidebar(side) {
+      const toggle = button(`Open ${side} sidebar`);
+      if (await run(`!!${query(toggle)}`)) await click(toggle);
+    }
     const mounted = () =>
       waitFor(
         () =>
@@ -246,6 +251,7 @@ export async function withChromium(test) {
       resize,
       run,
       send,
+      sidebar,
       waitFor,
       download: (name) =>
         waitFor(

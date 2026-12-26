@@ -1,7 +1,14 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+} from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -265,7 +272,10 @@ try {
       await page
         .locator('input[type="file"][accept*=".svg"]')
         .setInputFiles(exportedPath);
-      await page.getByText("rosette-edited.svg", { exact: true }).waitFor();
+      await page
+        .locator(".document summary")
+        .getByText("rosette-edited.svg", { exact: true })
+        .waitFor();
       assert.equal(
         await stage.locator(".paper svg").getAttribute("viewBox"),
         "0 0 120 120",
@@ -279,11 +289,56 @@ try {
       await press("Samples");
       await press("Laser tag sample");
       assert.equal(await petals.count(), 0);
+
+      // Hermes must leave the focused canvas its editing keys and clipboard.
+      const markup = () =>
+        stage.locator(".paper > svg").evaluate((svg) => {
+          // The renderer reuses nodes, so root attribute order can differ.
+          const root = Array.from(
+            svg.attributes,
+            (a) => `${a.name}=${a.value}`,
+          );
+          return `${root.sort().join(" ")}\n${svg.innerHTML}`;
+        });
+      const count = () => stage.locator(".paper > svg > *").count();
+      const tag = await markup(),
+        shapes = await count();
+      await stage.evaluate((element) => element.focus());
+      await page.keyboard.press("Control+a");
+      await page.keyboard.press("ArrowRight");
+      assert.notEqual(await markup(), tag, "nudge");
+      await page.keyboard.press("z");
+      assert.equal(await markup(), tag);
+      await page.keyboard.press("Control+c");
+      await page.keyboard.press("Control+v");
+      await page.waitForFunction(
+        (expected) =>
+          document.querySelector("[data-pyrakmon-canvas] .paper > svg")
+            .childElementCount > expected,
+        shapes,
+        { timeout: 5000 },
+      );
+      const pasted = await markup();
+      await page.keyboard.press("Control+s");
+      let project;
+      for (let i = 0; i < 80 && !project; i++) {
+        project = (await readdir(downloads)).find((name) =>
+          name.endsWith(".pyrakmon.json"),
+        );
+        if (!project) await delay(50);
+      }
+      assert.ok(project, "Ctrl+S saves the project");
+
       await remount();
-      assert.deepEqual(await paths(), initial);
+      assert.equal(await markup(), pasted, "route change keeps the artwork");
+      await page.reload();
+      // The host keeps the hash but shows its start screen; enter the route again.
+      await navigate("#/settings");
+      await open();
+      assert.equal(await markup(), pasted, "window reload keeps the artwork");
       assert.deepEqual(errors, []);
       console.log(
-        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo and route cleanup/remount",
+        "PASS: native isolated Hermes integrated route, linked keyboard edit, physical SVG download/reopen, Undo, nudge, clipboard, project save, and recovery across remount and reload",
       );
     }
   } else if (curve) {

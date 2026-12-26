@@ -2,7 +2,13 @@
   import { onMount, tick } from "svelte";
   import Canvas from "../canvas/Canvas.svelte";
   import { sampleArtwork } from "../canvas/artwork-sample";
-  import { gridStep, type LayoutOperation } from "../canvas/precision";
+  import {
+    gridStep,
+    type LayoutOperation,
+    type SelectionBounds,
+  } from "../canvas/precision";
+  import { paperUnit } from "../document/units";
+  import TransformFields from "../inspector/TransformFields.svelte";
   import { editable, type Point } from "../canvas/scene";
   import {
     copyArtwork,
@@ -44,6 +50,7 @@
   import {
     mandalaOmissions,
     mandalaOmitAttr,
+    artBox,
     nodeAt,
     parseSVG,
     patternPath,
@@ -323,6 +330,7 @@
       : "",
   );
   const multiple = $derived(paths.length > 1);
+  let bounds = $state.raw<SelectionBounds | null>(null);
   /** One ordinary group can combine its children; linked artwork never can. */
   const showBoolean = $derived.by(() => {
     const node = paths.length === 1 ? nodeAt(root, paths[0]) : null;
@@ -761,6 +769,24 @@
       message: "Undid precision layout; original selection restored",
     });
     report(`${label} applied. Undo restores the original positions.`);
+  }
+  function transformSelection(map: DOMMatrix) {
+    if (!canvas || !paths.length) return false;
+    const before = paths;
+    // Fields count from the artboard corner; SVG from the viewBox origin.
+    const [x, y] = artBox(root);
+    const message = canvas.transformSelection(
+      new DOMMatrix().translate(x, y).multiply(map).translate(-x, -y),
+    );
+    if (message) {
+      report(message, true);
+      return false;
+    }
+    selectionUndo.set(session.committed, {
+      paths: before,
+      message: "Undid position and size change",
+    });
+    return true;
   }
   function deleteSelection() {
     const before = selection;
@@ -1609,7 +1635,18 @@
         onResetPivot={() => canvas?.resetPivot()}
         onPickArtwork={startArtworkPick}
         onUpdate={updateInspector}
-      />
+      >
+        {#snippet transform(disabled)}
+          {#if bounds}
+            <TransformFields
+              {bounds}
+              paper={paperUnit(root)}
+              {disabled}
+              onTransform={transformSelection}
+            />
+          {/if}
+        {/snippet}
+      </Inspector>
       {#if !multiple && showBoolean}{@render booleans()}{/if}
       {#if panel === "style" && paths.some((path) => path.length)}
         <section class="tool-section" aria-label="Stroke geometry">
@@ -1691,6 +1728,7 @@
         bind:this={canvas}
         bind:session
         bind:selection
+        bind:bounds
         bind:tool
         bind:zoom
         shortcuts={false}

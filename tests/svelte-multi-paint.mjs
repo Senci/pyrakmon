@@ -15,7 +15,8 @@ const source = `<svg xmlns="http://www.w3.org/2000/svg" width="60mm" height="40m
 </svg>`;
 
 await withChromium(async (page) => {
-  const { click, drop, key, layers, markup, open, resize, run, send } = page;
+  const { click, drop, key, layers, markup, open, resize, run, send, sidebar } =
+    page;
   const attrs = (name) =>
     run(
       `['a','b','c'].map(id=>${query(artwork)}.querySelector('#'+id).getAttribute(${JSON.stringify(name)}))`,
@@ -39,8 +40,7 @@ await withChromium(async (page) => {
     const original = await markup();
     await run(`${query(stage)}.focus()`);
     await key("a", ctrl);
-    if (await run(`!!${query(button("Open right sidebar"))}`))
-      await click(button("Open right sidebar"));
+    await sidebar("right");
 
     assert.equal(
       await run(`${query(field("fill"))}.placeholder`),
@@ -87,9 +87,8 @@ await withChromium(async (page) => {
   await resize(1280);
   await drop("single.svg", source);
   const single = await markup();
-  for (const side of ["left", "right"])
-    if (await run(`!!${query(button(`Open ${side} sidebar`))}`))
-      await click(button(`Open ${side} sidebar`));
+  await sidebar("left");
+  await sidebar("right");
   await click('.layers button[title="a"]');
   const pick = field("Pick stroke color");
   const emit = (event) =>

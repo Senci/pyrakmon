@@ -64,9 +64,11 @@
     envelope,
     gridStep,
     layoutOffsets,
+    prependTransform,
     snapPoint,
     translate,
     type LayoutOperation,
+    type SelectionBounds,
   } from "./precision";
 
   import {
@@ -94,6 +96,8 @@
   interface Props {
     session: DocumentSession;
     selection?: SnapshotSelection | null;
+    /** Output: the selection's geometry box in user units from the artboard corner. */
+    bounds?: SelectionBounds | null;
     tool?: "select" | "node" | "hand" | "rect" | "ellipse" | "pen";
     grid?: boolean;
     snapToGrid?: boolean;
@@ -120,6 +124,7 @@
   let {
     session = $bindable(),
     selection = $bindable(null),
+    bounds = $bindable(null),
     tool = $bindable("select"),
     grid = true,
     snapToGrid = false,
@@ -317,6 +322,7 @@
     if (!graphic || !overlay) return;
     // Viewport and visible geometry can change without altering selection paths.
     void [visible, scale, pan, centerX, centerY, width, height];
+    bounds = measureSelection();
     const m = inverse(overlay);
     const artworkMatrix = snapToGrid && graphic.getScreenCTM();
     gridMap = m && artworkMatrix ? m.multiply(artworkMatrix) : null;
@@ -345,6 +351,18 @@
           )
         : null;
   });
+  function measureSelection(): SelectionBounds | null {
+    if (!selected.length || selected.some((path) => !path.length)) return null;
+    const measured = artworkBounds(boundsArtwork(), selected);
+    if (!measured) return null;
+    const { left, top, right, bottom } = envelope(measured);
+    return {
+      x: left - artX,
+      y: top - artY,
+      width: right - left,
+      height: bottom - top,
+    };
+  }
   function foreignDraft() {
     return !!session.draft && session.draft.token !== gesture?.token;
   }
@@ -572,6 +590,38 @@
     }
     if (changed) regenerate(root, paths);
     return changed;
+  }
+  /** Apply one document-space transform to the selection, in one undo step. */
+  export function transformSelection(map: DOMMatrixReadOnly) {
+    if (gesture || session.draft) return "Finish the current edit first.";
+    const toScreen = graphic.getScreenCTM();
+    const paths = selected;
+    if (!toScreen || !paths.length || paths.some((path) => !path.length))
+      return "Select objects to transform.";
+    const root = readSnapshot(session.committed);
+    let changed = false;
+    for (const path of paths) {
+      const fromScreen = inverse(graphics(graphic, path.slice(0, -1)));
+      if (!fromScreen)
+        return "Cannot transform objects in a collapsed coordinate system.";
+      // Chromium's CTMs are SVGMatrix objects, which can't multiply a DOMMatrix.
+      const { a, b, c, d, e, f } = fromScreen.multiply(toScreen);
+      const toParent = new DOMMatrix([a, b, c, d, e, f]);
+      changed =
+        prependTransform(
+          root,
+          path,
+          toParent.multiply(map).multiply(toParent.inverse()),
+        ) || changed;
+    }
+    if (!changed) return null;
+    regenerate(root, paths);
+    session = commitDocument(
+      session,
+      snapshotSVG(session.committed.name, root),
+    );
+    setSelection(paths);
+    return null;
   }
   export function isGestureActive() {
     return gesture !== null;

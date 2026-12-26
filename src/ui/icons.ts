@@ -9,6 +9,22 @@ export type Shape = readonly [
 
 export const icons = {
   ...editingIcons,
+  "flip-horizontal-2": [
+    ["path", { d: "m3 7l5 5l-5 5zm18 0l-5 5l5 5zm-9 13v2m0-8v2m0-8v2m0-8v2" }],
+  ],
+  "flip-vertical-2": [
+    [
+      "path",
+      { d: "m17 3l-5 5l-5-5zm0 18l-5-5l-5 5zM4 12H2m8 0H8m8 0h-2m8 0h-2" },
+    ],
+  ],
+  "rotate-cw": [
+    ["path", { d: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" }],
+    ["path", { d: "M21 3v5h-5" }],
+  ],
+  "link-2": [
+    ["path", { d: "M9 17H7A5 5 0 0 1 7 7h2m6 0h2a5 5 0 1 1 0 10h-2m-7-5h8" }],
+  ],
   "trash-2": [
     [
       "path",

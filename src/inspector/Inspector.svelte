@@ -75,6 +75,7 @@
     onEditSeed,
     onResetPivot,
     onPickArtwork,
+    transform,
   }: InspectorProps = $props();
   const branchGroup = $props.id();
   const panels = [
@@ -474,6 +475,7 @@
           : node.id || (path.length ? node.localName : "Document")}
       </h2>
       {#if locked}<p>Generated copy: edit the linked seed instead.</p>{/if}
+      {#if path.length}{@render transform?.(locked || !free)}{/if}
       {#if path.length && onResetPivot}
         <button
           type="button"
@@ -548,6 +550,7 @@
       {/key}
     {:else if several}
       {#if locked}<p>Generated copy: edit the linked seed instead.</p>{/if}
+      {@render transform?.(locked || !free)}
       {@render strokeWidth()}
       {#if mixedWidth}<p>Mixed widths. A new value applies to all.</p>{/if}
       {#key pathKey}

@@ -25,6 +25,27 @@ export const textLimit = 500;
 const shaped =
   /[\p{M}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Mongolian}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Tibetan}\p{Script=Myanmar}\p{Script=Khmer}]/u;
 
+/** Only the plain outline: never the font's own SVG documents or color layers. */
+function glyphOutline(
+  { font, variation }: LoadedFont,
+  character: string,
+  x: number,
+  y: number,
+  size: number,
+) {
+  return font.charToGlyph(character).getPath(
+    x,
+    y,
+    size,
+    {
+      drawSVG: false,
+      drawLayers: false,
+      ...(variation ? { variation } : {}),
+    },
+    font,
+  ).commands;
+}
+
 /**
  * Outline text exactly where the browser would place each letter, kerning
  * included. Throws instead of drawing letters it can't lay out correctly.
@@ -62,15 +83,13 @@ export function outlineText(
   for (const [i, line] of placed.entries()) {
     const start = (widest - line.width) * share;
     for (const { character, x } of line.letters) {
-      const { commands } = font
-        .charToGlyph(character)
-        .getPath(
-          (start + x) * size,
-          i * lineHeight * size,
-          size,
-          loaded.variation && { variation: loaded.variation },
-          font,
-        );
+      const commands = glyphOutline(
+        loaded,
+        character,
+        (start + x) * size,
+        i * lineHeight * size,
+        size,
+      );
       for (const { type, x, y, x1, y1, x2, y2 } of commands) {
         const v =
           type === "Z"
@@ -90,10 +109,9 @@ export function outlineText(
 }
 
 /** Capital height as a share of the font size. */
-function capRatio({ font, variation }: LoadedFont) {
-  const { commands } = font
-    .charToGlyph("H")
-    .getPath(0, 0, 1000, variation && { variation }, font);
+function capRatio(loaded: LoadedFont) {
+  const { font } = loaded;
+  const commands = glyphOutline(loaded, "H", 0, 0, 1000);
   const ys = commands.flatMap(({ y }) => (y === undefined ? [] : [y]));
   const drawn = ys.length ? (Math.max(...ys) - Math.min(...ys)) / 1000 : 0;
   return drawn || (font.tables.os2?.sCapHeight ?? 0) / font.unitsPerEm || 0.7;

@@ -15,7 +15,12 @@ declare module "opentype.js" {
       x: number,
       y: number,
       fontSize: number,
-      options?: { variation?: Readonly<Record<string, number>> },
+      options?: {
+        variation?: Readonly<Record<string, number>>;
+        /** Both default to true and replace the outline with an image or color layers. */
+        drawSVG?: boolean;
+        drawLayers?: boolean;
+      },
       font?: Font,
     ): { readonly commands: readonly PathCommand[] };
   }
@@ -31,6 +36,7 @@ declare module "opentype.js" {
     readonly tables: {
       readonly os2?: { readonly sCapHeight?: number };
       readonly fvar?: FontVariations;
+      svg?: unknown;
     };
     charToGlyph(character: string): Glyph;
     getEnglishName(name: string): string | undefined;

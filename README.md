@@ -97,7 +97,9 @@ Geometry and units are independent of the interface and of Hermes, so both build
 
 - No network access, telemetry, shell commands or credentials.
 - The editor reads only files you open, drop or paste. The browser version lists installed fonts only after you ask and the browser agrees. Exports are ordinary downloads.
-- Preferences and the last artwork stay in the browser's `localStorage`, also after you remove the plugin.
+- Preferences, swatches and the last artwork stay in the browser's `localStorage`, also after you remove the plugin.
+  `sessionStorage` holds a second copy of the artwork, so that each window reopens its own, until that window closes.
+- To keep no artwork in either, turn off **Reopen last artwork on start**.
 
 ## Limits and troubleshooting
 

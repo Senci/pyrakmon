@@ -19111,6 +19111,7 @@ async function yb(e, t, n) {
 		let t = new TextDecoder().decode(r.slice(0, 4));
 		throw Error(t === "wOF2" ? "WOFF2 isn't supported. Use a TTF, OTF or WOFF file." : t === "ttcf" ? "Font collections aren't supported. Use a single font file." : "This font has no usable outlines.", { cause: e });
 	}
+	delete i.tables.svg;
 	let a = `pyrakmon-text-${++vb}`, o = new FontFace(a, r);
 	await o.load(), document.fonts.add(o);
 	let s = i.tables.fvar?.instances.find(({ name: e }) => Object.values(e).includes(n ?? "Regular"))?.coordinates;
@@ -19128,22 +19129,32 @@ async function Sb() {
 }
 // src/text/outline.ts
 var Cb = "http://www.w3.org/2000/svg", wb = 1.3, Tb = /[\p{M}\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}\p{Script=Mongolian}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}\p{Script=Gujarati}\p{Script=Oriya}\p{Script=Tamil}\p{Script=Telugu}\p{Script=Kannada}\p{Script=Malayalam}\p{Script=Sinhala}\p{Script=Thai}\p{Script=Lao}\p{Script=Tibetan}\p{Script=Myanmar}\p{Script=Khmer}]/u;
-function Eb(e, t) {
+function Eb({ font: e, variation: t }, n, r, i, a) {
+	return e.charToGlyph(n).getPath(r, i, a, {
+		drawSVG: !1,
+		drawLayers: !1,
+		...t ? { variation: t } : {}
+	}, e).commands;
+}
+function e8(e, t) {
 	let n = t.text.normalize("NFC").replace(/\t/g, " ");
 	if (!n.trim()) return null;
 	if (n.length > 500) throw Error("Use at most 500 characters.");
 	if (Tb.test(n)) throw Error("This writing system needs layout that isn't supported yet, such as right-to-left or joined letters.");
 	let { font: r } = e, i = new Set(Array.from(n).filter((e) => /\S/.test(e) && !r.charToGlyph(e).index));
 	if (i.size) throw Error(`This font has no ${Array.from(i).join(" ")}`);
-	let a = t.capHeight / e8(e), o = t8(e, n.replace(/\r\n?/g, "\n").split("\n"), t.spacing), s = Math.max(...o.map(({ width: e }) => e)), c = [], l = {
+	let a = t.capHeight / function(e) {
+		let { font: t } = e, n = Eb(e, "H", 0, 0, 1e3).flatMap(({ y: e }) => e === void 0 ? [] : [e]);
+		return (n.length ? (Math.max(...n) - Math.min(...n)) / 1e3 : 0) || (t.tables.os2?.sCapHeight ?? 0) / t.unitsPerEm || .7;
+	}(e), o = t8(e, n.replace(/\r\n?/g, "\n").split("\n"), t.spacing), s = Math.max(...o.map(({ width: e }) => e)), c = [], l = {
 		left: 0,
 		center: .5,
 		right: 1
 	}[t.align], u = Math.min(7, Math.max(0, 4 - Math.floor(Math.log10(a)))), d = (e = 0) => Number(e.toFixed(u));
 	for (let [t, n] of o.entries()) {
-		let i = (s - n.width) * l;
-		for (let { character: o, x: s } of n.letters) {
-			let { commands: n } = r.charToGlyph(o).getPath((i + s) * a, t * wb * a, a, e.variation && { variation: e.variation }, r);
+		let r = (s - n.width) * l;
+		for (let { character: i, x: o } of n.letters) {
+			let n = Eb(e, i, (r + o) * a, t * wb * a, a);
 			for (let { type: e, x: t, y: r, x1: i, y1: a, x2: o, y2: s } of n) {
 				let n = e === "Z" ? [] : e === "C" ? [
 					i,
@@ -19171,10 +19182,6 @@ function Eb(e, t) {
 		d: f,
 		...n8(f)
 	};
-}
-function e8({ font: e, variation: t }) {
-	let { commands: n } = e.charToGlyph("H").getPath(0, 0, 1e3, t && { variation: t }, e), r = n.flatMap(({ y: e }) => e === void 0 ? [] : [e]);
-	return (r.length ? (Math.max(...r) - Math.min(...r)) / 1e3 : 0) || (e.tables.os2?.sCapHeight ?? 0) / e.unitsPerEm || .7;
 }
 function t8({ family: e, variation: t }, n, r) {
 	let i = document.createElementNS(Cb, "svg");
@@ -19245,7 +19252,7 @@ function d8(e, t) {
 		};
 		try {
 			return {
-				value: Eb(K(p), {
+				value: e8(K(p), {
 					text: K(s),
 					capHeight: e / K(_).perUser,
 					spacing: K(l) ?? 0,

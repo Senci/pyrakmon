@@ -9,7 +9,7 @@ const chrome=spawn('chromium',['--headless','--disable-gpu','--remote-debugging-
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let ws;
 try {
- let port; for(let i=0;i<80;i++){try{port=(await readFile(join(dir,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await sleep(50);}}
+ let port; for(let i=0;i<400;i++){try{port=(await readFile(join(dir,'DevToolsActivePort'),'utf8')).split('\n')[0];break;}catch{await sleep(50);}}
  const targets=await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();ws=new WebSocket(targets.find(x=>x.type==='page').webSocketDebuggerUrl);
  await new Promise((ok,fail)=>{ws.addEventListener('open',ok,{once:true});ws.addEventListener('error',fail,{once:true});});
  let id=0;const pending=new Map();ws.addEventListener('message',e=>{const d=JSON.parse(e.data);if(pending.has(d.id)){const [ok,fail]=pending.get(d.id);pending.delete(d.id);if(d.error)fail(Error(d.error.message));else ok(d.result);}});

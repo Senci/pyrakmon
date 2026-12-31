@@ -4,11 +4,12 @@ The short handover between sessions. Detailed qualification records up to linked
 
 ## Where things are
 
-- **Released:** `v1.2.0`, as a browser file and as the Hermes plugin in `hermes-plugin/`. See the [releases](https://github.com/Senci/pyrakmon/releases).
+- **Released:** `v1.2.1`, as a browser file and as the Hermes plugin in `hermes-plugin/`. See the [releases](https://github.com/Senci/pyrakmon/releases).
 - **Rollback:** install `v1.1.0`, or use the legacy Vector Studio plugin.
 
-## Done up to 1.2.0
+## Done up to 1.2.1
 
+- [x] Catalog review: SVG documents inside a font never reach the page, and artwork IDs are scoped, so a file cannot shadow elements of Hermes. Both have regression tests. The committed bundle is no longer minified.
 - [x] Remove and restore generated Mandala shapes without unlinking. Recovered after its scratch worktree was deleted; the rebuilt plugin matched the natively tested SHA-256 `e488012a1cd2daafd7f2917b1635626decca5e6e1661d8dd7b218d5f0548ad2e`.
 - [x] Plywood coaster gallery, integrated from uncommitted work on `main`.
 - [x] Reopen the last artwork after a reload or Hermes route change.
@@ -26,7 +27,7 @@ The short handover between sessions. Detailed qualification records up to linked
 
 ## Next
 
-1. **Catalog:** [the entry](https://github.com/NousResearch/hermes-agent/pull/176549) pins 1.1.0. Once it is merged, bump it to 1.2.0 in its own PR.
+1. **Catalog:** [the entry](https://github.com/NousResearch/hermes-agent/pull/176549) is under review and pins 1.2.1.
 2. **Untested:** macOS and Windows.
 3. **Test harness:** move older Chromium suites to `tests/svelte-harness.mjs`; most still carry their own copy of the setup.
 4. **Editable text:** keep the wording and font of added text so it can be retyped; today it is only an outline.

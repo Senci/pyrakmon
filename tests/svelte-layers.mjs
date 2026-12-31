@@ -93,7 +93,7 @@ await withChromium(async (page) => {
     await rename("Cut line, 3 mm");
     assert.equal(await focused(), "Cut-line-3-mm");
     assert.equal(
-      await run(`${query(`${artwork} #Cut-line-3-mm`)}.localName`),
+      await run(`${query(`${artwork} [id$=":Cut-line-3-mm"]`)}.localName`),
       "rect",
     );
     assert.deepEqual(await layers(), ["Cut-line-3-mm"]);
@@ -119,7 +119,7 @@ await withChromium(async (page) => {
     // Hide
     const painted = (id) =>
       run(
-        `${query(artwork)}.querySelector('#${id}').getBoundingClientRect().width > 0`,
+        `${query(artwork)}.querySelector('[id$=":${id}"]').getBoundingClientRect().width > 0`,
       );
     await click(row("a"));
     await click(button("Hide a"));

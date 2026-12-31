@@ -37,7 +37,9 @@ await withChromium(async (page) => {
     status,
   } = page;
   const attr = (id, name) =>
-    run(`${query(`${artwork} #${id}`)}.getAttribute(${JSON.stringify(name)})`);
+    run(
+      `${query(`${artwork} [id$=":${id}"]`)}.getAttribute(${JSON.stringify(name)})`,
+    );
   /** Largest channel difference, and how many pixels carry ink. */
   const compare = (left, right) =>
     run(`(async()=>{
@@ -121,8 +123,8 @@ await withChromium(async (page) => {
   await paste();
   await frames();
   assert.deepEqual(await layers(), ["d"]);
-  assert.equal(await attr("own", "fill"), "url(#gradient)");
-  assert.notEqual(await attr("d", "fill"), "url(#gradient)");
+  assert.match(await attr("own", "fill"), /:gradient\)$/);
+  assert.doesNotMatch(await attr("d", "fill"), /:gradient\)$/);
   const pasted = await save("target-edited.svg");
   const expected = source
     .replace(/<rect id="(?:[abef]|over)"[^>]*>/g, "")

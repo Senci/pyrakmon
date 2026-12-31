@@ -159,7 +159,7 @@ try {
   }
   const bounds = (id) =>
     run(
-      `(()=>{const n=${query(`${artwork} #${id}`)},r=${query(artwork)},b=n.getBBox(),m=r.getScreenCTM().inverse().multiply(n.getScreenCTM());const ps=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m));const xs=ps.map(p=>p.x),ys=ps.map(p=>p.y);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)].map(x=>Math.round(x*100)/100)})()`,
+      `(()=>{const n=${query(`${artwork} [id$=":${id}"]`)},r=${query(artwork)},b=n.getBBox(),m=r.getScreenCTM().inverse().multiply(n.getScreenCTM());const ps=[[b.x,b.y],[b.x+b.width,b.y],[b.x,b.y+b.height],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m));const xs=ps.map(p=>p.x),ys=ps.map(p=>p.y);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)].map(x=>Math.round(x*100)/100)})()`,
     );
   const geometry = () => Promise.all(["a", "b", "c"].map(bounds));
   const svg = () => run(`${query(artwork)}.outerHTML`);
@@ -229,7 +229,7 @@ try {
     );
     await drop(source, `precision-${width}.svg`);
     await waitFor(
-      () => run(`!!${query(`${artwork} #a`)}`),
+      () => run(`!!${query(`${artwork} [id$=":a"]`)}`),
       "precision fixture loads",
     );
     assert.deepEqual(await geometry(), initial);
@@ -239,7 +239,7 @@ try {
       ["a", 9],
       ["b", 8],
     ])
-      await click(`${artwork} #${id}`, modifiers);
+      await click(`${artwork} [id$=":${id}"]`, modifiers);
     assert.equal(
       await run(
         `document.querySelectorAll('.layers [aria-pressed="true"]').length`,
@@ -346,7 +346,9 @@ try {
       end = await screen(44, 30.5);
     const earlier = await screen(40, 28.5);
     assert.equal(
-      await run(`document.elementFromPoint(${start[0]},${start[1]}).id`),
+      await run(
+        `document.elementFromPoint(${start[0]},${start[1]}).id.split(':').pop()`,
+      ),
       "b",
     );
     await mouse("mousePressed", start, 1);
@@ -469,7 +471,7 @@ try {
       ["a", 9],
       ["b", 8],
     ])
-      await click(`${artwork} #${id}`, modifiers);
+      await click(`${artwork} [id$=":${id}"]`, modifiers);
     if (width === 400) await click(openRight);
     await click(button("Distribute horizontally"));
     assert.deepEqual(

@@ -110,7 +110,7 @@ try {
     `(()=>{const t=new DataTransfer();t.items.add(new File([${JSON.stringify(source)}],'delete.svg',{type:'image/svg+xml'}));${query(stage)}.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:t}))})()`,
   );
   await waitFor(
-    () => run(`!!${query(`${artwork} #first`)}`),
+    () => run(`!!${query(`${artwork} [id$=":first"]`)}`),
     "deletion fixture loads",
   );
   const clickAt = async (
@@ -145,10 +145,10 @@ try {
       });
   };
   await run(`${query(stage)}.focus()`);
-  await clickAt(`${artwork} #first`);
+  await clickAt(`${artwork} [id$=":first"]`);
   const beforeFirst = await run(`${query(artwork)}.outerHTML`);
   assert.equal(
-    await run(`${query(`${artwork} #first`)}.isConnected`),
+    await run(`${query(`${artwork} [id$=":first"]`)}.isConnected`),
     true,
     "real pointer selects target before delete",
   );
@@ -173,7 +173,7 @@ try {
   await run(`${query(stage)}.focus()`);
   await key("Delete", 46);
   assert.equal(
-    await run(`!!${query(`${artwork} #first`)}`),
+    await run(`!!${query(`${artwork} [id$=":first"]`)}`),
     false,
     "Delete removes selected SVG object",
   );
@@ -201,7 +201,7 @@ try {
   await run(
     "new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))))",
   );
-  await clickAt(`${artwork} #third`, 0, "right");
+  await clickAt(`${artwork} [id$=":third"]`, 0, "right");
   assert.equal(
     await run(`${query('.layers [aria-pressed="true"]')}.title`),
     "third",
@@ -210,11 +210,11 @@ try {
   await run(
     `${query('[role="menuitem"][aria-label="Delete selection"]')}.click()`,
   );
-  assert.equal(await run(`!!${query(`${artwork} #third`)}`), false);
+  assert.equal(await run(`!!${query(`${artwork} [id$=":third"]`)}`), false);
   await run(`${query('button[aria-label="Undo"]')}.click()`);
-  assert.equal(await run(`!!${query(`${artwork} #third`)}`), true);
-  await clickAt(`${artwork} #first`);
-  await clickAt(`${artwork} #second`, 8);
+  assert.equal(await run(`!!${query(`${artwork} [id$=":third"]`)}`), true);
+  await clickAt(`${artwork} [id$=":first"]`);
+  await clickAt(`${artwork} [id$=":second"]`, 8);
   assert.equal(
     await run(
       `document.querySelectorAll('.layers [aria-pressed="true"]').length`,
@@ -249,7 +249,7 @@ try {
   await key("ArrowDown", 40);
   await key("Enter", 13);
   assert.equal(
-    await run(`${query(`${artwork} #first`)}.parentElement.localName`),
+    await run(`${query(`${artwork} [id$=":first"]`)}.parentElement.localName`),
     "g",
     "Enter activates the focused Group action",
   );
@@ -259,7 +259,7 @@ try {
     beforePair,
     "one Undo restores identical geometry after keyboard grouping",
   );
-  await clickAt(`${artwork} #first`, 0, "right");
+  await clickAt(`${artwork} [id$=":first"]`, 0, "right");
   assert.equal(
     await run(
       `document.querySelectorAll('.layers [aria-pressed="true"]').length`,
@@ -293,13 +293,13 @@ try {
     true,
     "Escape restores canvas focus",
   );
-  await clickAt(`${artwork} #first`, 0, "right");
+  await clickAt(`${artwork} [id$=":first"]`, 0, "right");
   await run(
     `${query('[role="menuitem"][aria-label="Delete selection"]')}.click()`,
   );
-  assert.equal(await run(`!!${query(`${artwork} #first`)}`), false);
+  assert.equal(await run(`!!${query(`${artwork} [id$=":first"]`)}`), false);
   assert.equal(
-    await run(`!!${query(`${artwork} #second`)}`),
+    await run(`!!${query(`${artwork} [id$=":second"]`)}`),
     false,
     "canvas menu deletes full multi-selection",
   );
@@ -379,13 +379,13 @@ try {
     `${query('[role="menuitem"][aria-label="Delete selection"]')}.click()`,
   );
   assert.equal(
-    await run(`!!${query(`${artwork} #third`)}`),
+    await run(`!!${query(`${artwork} [id$=":third"]`)}`),
     false,
     "Layers menu deletes its targeted row",
   );
   await run(`${query('button[aria-label="Undo"]')}.click()`);
   assert.equal(
-    await run(`!!${query(`${artwork} #third`)}`),
+    await run(`!!${query(`${artwork} [id$=":third"]`)}`),
     true,
     "Undo restores Layers deletion",
   );
@@ -395,13 +395,13 @@ try {
   );
   await run(`${query('button[aria-label="Delete selection"]')}.click()`);
   assert.equal(
-    await run(`!!${query(`${artwork} #third`)}`),
+    await run(`!!${query(`${artwork} [id$=":third"]`)}`),
     false,
     "visible Delete button invokes shared command",
   );
   await run(`${query('button[aria-label="Undo"]')}.click()`);
   assert.equal(
-    await run(`!!${query(`${artwork} #third`)}`),
+    await run(`!!${query(`${artwork} [id$=":third"]`)}`),
     true,
     "visible-button deletion is undoable",
   );
@@ -440,8 +440,8 @@ try {
   await run(
     "new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok(true))))",
   );
-  await clickAt(`${artwork} #first`);
-  await clickAt(`${artwork} #third`, 8);
+  await clickAt(`${artwork} [id$=":first"]`);
+  await clickAt(`${artwork} [id$=":third"]`, 8);
   assert.deepEqual(
     await run(
       `Array.from(document.querySelectorAll('.layers [aria-pressed="true"]'), row => row.title).sort()`,
@@ -449,7 +449,7 @@ try {
     ["first", "third"],
     "pointer selects both nonadjacent siblings before opening the menu",
   );
-  await clickAt(`${artwork} #first`, 0, "right");
+  await clickAt(`${artwork} [id$=":first"]`, 0, "right");
   assert.equal(
     await run(
       `[...document.querySelectorAll('[role="menuitem"]')].find(item => item.textContent.trim() === 'Group selection').disabled`,
@@ -503,7 +503,7 @@ try {
     "physical Delete keeps Node anchor deletion",
   );
   assert.ok(
-    await run(`${query(`${artwork} #curve`)}.getAttribute('d')`),
+    await run(`${query(`${artwork} [id$=":curve"]`)}.getAttribute('d')`),
     "Node Delete edits curve, not the SVG object",
   );
   await run(`${query('button[aria-label="Undo"]')}.click()`);
@@ -525,7 +525,7 @@ try {
   await run(`${query('button[aria-label="Select tool"]')}.click()`);
   await clickAt(thirdLayer);
   await run(`${query('button[aria-label="Delete selection"]')}.click()`);
-  assert.equal(await run(`!!${query(`${artwork} #third`)}`), false);
+  assert.equal(await run(`!!${query(`${artwork} [id$=":third"]`)}`), false);
   const downloads = join(dir, "downloads");
   await mkdir(downloads);
   await send("Page.setDownloadBehavior", {
@@ -574,6 +574,7 @@ try {
       const actual = ${query(artwork)}.cloneNode(true);
       for (const root of [expected, actual]) for (const el of [root, ...root.querySelectorAll('g')])
         for (const child of [...el.childNodes]) if (child.nodeType === Node.TEXT_NODE && !child.data.trim()) child.remove();
+      for (const root of [expected, actual]) for (const el of root.querySelectorAll('[id]')) el.id = el.id.split(':').pop();
       return expected.isEqualNode(actual);
     })()`,
     );
@@ -824,7 +825,7 @@ try {
     }, "completed plain SVG download");
     assert.doesNotMatch(flat, /data-vs-|editor-controls|vs-ghost/);
     const expectedFlat = await run(`(() => {
-    const root = new DOMParser().parseFromString(${JSON.stringify(editedOmission)}, 'image/svg+xml').documentElement;
+    const root = new DOMParser().parseFromString(${JSON.stringify(editedOmission.replaceAll(/pyrakmon-c\d+:/g, ""))}, 'image/svg+xml').documentElement;
     for (const el of root.querySelectorAll('[data-vs-mandala], [data-vs-instance], [data-vs-omit]'))
       for (const attr of ['data-vs-mandala', 'data-vs-instance', 'data-vs-omit']) el.removeAttribute(attr);
     return new XMLSerializer().serializeToString(root);

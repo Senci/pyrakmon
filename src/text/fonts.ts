@@ -48,6 +48,8 @@ export async function loadFont(
       );
     throw Error("This font has no usable outlines.", { cause: error });
   }
+  // opentype.js would insert these documents into the page to measure them.
+  delete font.tables.svg;
   const family = `pyrakmon-text-${++serial}`;
   const face = new FontFace(family, bytes);
   await face.load();

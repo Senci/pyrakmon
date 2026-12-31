@@ -37,6 +37,8 @@ export default defineConfig(({ mode }) => {
       verifyArtifact(hermes, "Pyrakmon"),
     ],
     build: {
+      // People review the committed Hermes bundle, so keep its names.
+      minify: hermes ? false : undefined,
       outDir: `build/pyrakmon/${target}`,
       emptyOutDir: true,
       lib: {
@@ -48,6 +50,10 @@ export default defineConfig(({ mode }) => {
         external: hermes ? hermesImports : [],
         output: {
           codeSplitting: false,
+          // Keep licenses; the documentation of the libraries is not needed there.
+          comments: hermes
+            ? { legal: true, annotation: false, jsdoc: false }
+            : undefined,
           banner: `/*!\n${notices}${linkedNotices}*/`,
         },
       },

@@ -165,7 +165,8 @@
     gridMap && snapGuide && project(gridMap, snapGuide),
   );
   const instanceId = $props.id();
-  const gridId = instanceId + "-snap-grid";
+  const gridId = `pyrakmon-${instanceId}-snap-grid`;
+  const artworkScope = `pyrakmon-${instanceId}`;
   type BoxOverlay = {
     outlines: { path: string; points: string }[];
     pivot: Point | null;
@@ -301,7 +302,7 @@
   $effect(() => {
     if (!graphic || !overlay) return;
     if (lastVisible !== visible) {
-      render(graphic, art);
+      render(graphic, art, artworkScope);
       lastVisible = visible;
     }
     // Inspector ghosts annotate the rendered draft only. Do not copy their state into SVG.
@@ -320,7 +321,7 @@
       clean.removeAttribute("id");
       for (const node of clean.querySelectorAll("[id]"))
         node.removeAttribute("id");
-      render(measureGraphic, clean);
+      render(measureGraphic, clean, artworkScope);
     }
   });
   $effect(() => {

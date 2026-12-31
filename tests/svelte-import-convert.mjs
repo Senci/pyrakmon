@@ -42,7 +42,9 @@ await withChromium(async (page) => {
     waitFor,
   } = page;
   const attr = (id, name) =>
-    run(`${query(`${artwork} #${id}`)}.getAttribute(${JSON.stringify(name)})`);
+    run(
+      `${query(`${artwork} [id$=":${id}"]`)}.getAttribute(${JSON.stringify(name)})`,
+    );
   const rawDrop = (name, text) =>
     run(
       `(()=>{const t=new DataTransfer();t.items.add(new File([${JSON.stringify(text)}],${JSON.stringify(name)},{type:'image/svg+xml'}));${query(stage)}.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:t}))})()`,

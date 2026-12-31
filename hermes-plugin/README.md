@@ -26,7 +26,7 @@ From Git:
 hermes plugins install "https://github.com/Senci/pyrakmon.git#hermes-plugin" --enable
 ```
 
-Then open **Hermes Market → Plugins → Installed**, switch **Pyrakmon** on, and choose **Pyrakmon** in the sidebar.
+Then open **Capabilities → Plugins**, switch **Pyrakmon** on, and choose **Pyrakmon** in the sidebar.
 
 ### Upgrading from 1.0.0
 
@@ -51,7 +51,11 @@ Hermes keeps some key combinations for itself. Unless you rebind them in Hermes,
 - **Network:** none. No telemetry, update checks or remote assets.
 - **Files:** only files you open, drop or paste. Exports and projects are ordinary downloads; originals are never overwritten.
 - **Clipboard:** only when you copy, cut or paste in the editor.
-- **Browser storage:** preferences, colors, swatches and your last artwork, in the app's `localStorage` under `pyrakmon.*`. Removing the plugin does not delete them. To stop keeping artwork, turn off **Settings → Reopen last artwork on start**.
+- **Opened SVG files:** reduced to an allowed set of elements and attributes before they are shown. Their IDs get a prefix in the page, so a file cannot stand in for parts of Hermes. Foreign styles are read in a temporary sandboxed frame that runs no scripts and loads nothing.
+- **Fonts:** a font file is read for its plain outlines only. SVG images and color layers inside it are ignored.
+- **Persistent storage:** preferences, colors, swatches and your last artwork, in the app's `localStorage` under `pyrakmon.*`. Removing the plugin does not delete them.
+- **Session storage:** a second copy of the last artwork in `sessionStorage`, so that each window reopens its own after a reload. It ends when the window closes.
+- **Keeping no artwork:** turn off **Settings → Reopen last artwork on start**. This also deletes both copies.
 - **Shell, credentials, agent:** none. The Python half registers no tools or hooks.
 
 It uses only the public plugin SDK. `desktop/plugin.js` is readable, built from the source in this repository, and contains no WebAssembly or other compiled code. The optional CMYK build described in the project docs is not part of this plugin.

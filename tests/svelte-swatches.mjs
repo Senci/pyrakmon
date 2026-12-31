@@ -161,7 +161,7 @@ try {
     await waitFor(
       () =>
         run(
-          `!!${selector(`${artwork} #proof`)} && ${selector(".document")}?.textContent.includes(${JSON.stringify(path.split("/").at(-1))})`,
+          `!!${selector(`${artwork} [id$=":proof"]`)} && ${selector(".document")}?.textContent.includes(${JSON.stringify(path.split("/").at(-1))})`,
         ),
       "SVG fixture opened",
     );
@@ -182,7 +182,7 @@ try {
   }
   const attr = (name) =>
     run(
-      `${selector(`${artwork} #proof`)}.getAttribute(${JSON.stringify(name)})`,
+      `${selector(`${artwork} [id$=":proof"]`)}.getAttribute(${JSON.stringify(name)})`,
     );
   const downloads = join(dir, "downloads");
   await mkdir(downloads);

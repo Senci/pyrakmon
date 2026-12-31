@@ -337,7 +337,7 @@ try {
           hasText: "Add to drawing",
         })
         .click({ timeout: 10000 });
-      await stage.locator(".paper #Tag").waitFor({ state: "attached" });
+      await stage.locator('.paper [id$=":Tag"]').waitFor({ state: "attached" });
       // Foreign SVG needs the style frame, which the host's CSP must allow.
       await stage.evaluate((element) => {
         const data = new DataTransfer();
@@ -354,12 +354,14 @@ try {
           }),
         );
       });
-      await stage.locator(".paper #styled").waitFor({ state: "attached" });
+      await stage
+        .locator('.paper [id$=":styled"]')
+        .waitFor({ state: "attached" });
       assert.deepEqual(
         await stage.evaluate((element) => {
           const read = (id, ...names) =>
             names.map((name) =>
-              element.querySelector(`.paper #${id}`).getAttribute(name),
+              element.querySelector(`.paper [id$=":${id}"]`).getAttribute(name),
             );
           return [
             ...read("styled", "fill", "stroke-width"),

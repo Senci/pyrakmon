@@ -19,7 +19,7 @@ await withChromium(async (page) => {
     page;
   const attrs = (name) =>
     run(
-      `['a','b','c'].map(id=>${query(artwork)}.querySelector('#'+id).getAttribute(${JSON.stringify(name)}))`,
+      `['a','b','c'].map(id=>${query(artwork)}.querySelector('[id$=":'+id+'"]').getAttribute(${JSON.stringify(name)}))`,
     );
   const field = (label) => `.inspector input[aria-label="${label}"]`;
   const type = async (label, text) => {

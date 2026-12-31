@@ -909,14 +909,14 @@ suite: try {
     '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="30mm" viewBox="12 -4 40 30"><rect id="back" x="22" y="4" width="12" height="10" fill="#234567" opacity="0.63"/><rect id="front" x="29" y="8" width="12" height="10" fill="#abcdef"/><path id="open" d="M22 18 L28 22" fill="none" stroke="black"/></svg>';
   await drop("boolean.svg", booleanSource);
   await waitFor(
-    async () => await get(`${artwork} #front`, "isConnected"),
+    async () => await get(`${artwork} [id$=":front"]`, "isConnected"),
     "Boolean fixture",
   );
   await focusStage();
   await key("f", "KeyF");
   const clickShape = async (id, fraction, modifiers) => {
     const [px, py] = await run(
-      `(() => {const r=${query(`${artwork} #${id}`)}.getBoundingClientRect();return [r.x+r.width*${fraction},r.y+r.height/2]})()`,
+      `(() => {const r=${query(`${artwork} [id$=":${id}"]`)}.getBoundingClientRect();return [r.x+r.width*${fraction},r.y+r.height/2]})()`,
     );
     await drag("mousePressed", px, py, modifiers);
     await drag("mouseReleased", px, py, modifiers);
@@ -938,7 +938,7 @@ suite: try {
     );
   const filled = await geometry();
   assert.equal(
-    await get(`${artwork} #back`, "getAttribute('fill')"),
+    await get(`${artwork} [id$=":back"]`, "getAttribute('fill')"),
     "#314159",
   );
   await clickShape("front", 0.8, 8);
@@ -1015,7 +1015,7 @@ suite: try {
   }
   await click("Undo");
   assert.equal(
-    await get(`${artwork} #back`, "getAttribute('fill')"),
+    await get(`${artwork} [id$=":back"]`, "getAttribute('fill')"),
     "#234567",
   );
   assert.equal(await get('button[aria-label="Undo"]', "disabled"), true);
@@ -1048,7 +1048,7 @@ suite: try {
     '<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="3cm" viewBox="12 -4 40 30"><g id="shapes" transform="translate(20 2)" fill="#234567"><g transform="scale(2 1)"><rect id="base" x="1" y="2" width="5" height="8"/></g><g transform="translate(8 0)"><rect id="cutter" x="0" y="4" width="9" height="8" fill="#abcdef"/></g></g><circle id="unrelated" cx="45" cy="9" r="3"/></svg>';
   await drop("grouped.svg", groupedSource);
   await waitFor(
-    async () => await get(`${artwork} #base`, "isConnected"),
+    async () => await get(`${artwork} [id$=":base"]`, "isConnected"),
     "grouped fixture",
   );
   const downloadGroup = async (label) => {
@@ -1078,13 +1078,16 @@ suite: try {
   assert.equal(await count(selectedLayers), 1);
   assert.equal(await count(`${booleanGroup} button:enabled`), 5);
   await pointerClick(`${booleanGroup} ${button("Add")}`, true);
-  const groupOutput = `${artwork} #shapes > g:first-child > path`;
+  const groupOutput = `${artwork} [id$=":shapes"] > g:first-child > path`;
   const assertGroupGeometry = async () => {
-    assert.equal(await count(`${artwork} #shapes rect`), 0);
+    assert.equal(await count(`${artwork} [id$=":shapes"] rect`), 0);
     assert.equal(await count(groupOutput), 1);
     assert.equal(await get(groupOutput, "getAttribute('fill')"), "#234567");
     assert.equal(
-      await get(`${artwork} #unrelated`, "previousElementSibling.id"),
+      await get(
+        `${artwork} [id$=":unrelated"]`,
+        "previousElementSibling.id.split(':').pop()",
+      ),
       "shapes",
     );
     assert.deepEqual(
@@ -1313,7 +1316,7 @@ suite: try {
       assert.equal(await artworkText(), linkedBeforeExpand);
       assert.equal(await get(button("Undo"), "disabled"), true);
     }
-    const petal = `${artwork} [id="Petal-seed"] > path`;
+    const petal = `${artwork} [id$=":Petal-seed"] > path`;
     const metrics = await run(`(() => {
       const paper = ${query(`${stage} .paper`)}.getBoundingClientRect();
       const r = ${query(petal)}.getBoundingClientRect();
@@ -1414,14 +1417,17 @@ suite: try {
         await pointerClick(button("Samples"));
         await pointerClick(".samples button:nth-child(2)");
         await waitFor(
-          () => get(`${artwork} #outer-profile`, "isConnected"),
+          () => get(`${artwork} [id$=":outer-profile"]`, "isConnected"),
           "laser tag loads",
         );
         const tagBefore = await artworkText();
         await focusStage();
         await key("]", "BracketRight", 2);
         const tagAfter = await artworkText();
-        assert.equal(await get(`${artwork} > :first-child`, "id"), "left-hole");
+        assert.match(
+          await get(`${artwork} > :first-child`, "id"),
+          /:left-hole$/,
+        );
         await pointerClick(button("Undo"));
         assert.equal(await artworkText(), tagBefore);
         await pointerClick(button("Redo"));
@@ -1457,8 +1463,8 @@ suite: try {
   };
   const strokeCoverage = (expanded) =>
     run(`(() => {
-      const path = ${query(`${artwork} #outline${expanded ? " > path:last-child" : ""}`)};
-      const ring = ${query(`${artwork} #ring`)};
+      const path = ${query(`${artwork} [id$=":outline"]${expanded ? " > path:last-child" : ""}`)};
+      const ring = ${query(`${artwork} [id$=":ring"]`)};
       const method = ${JSON.stringify(expanded ? "isPointInFill" : "isPointInStroke")};
       const coverage = [];
       for (let x = 1.37; x < 17; x += 0.5)
@@ -1475,12 +1481,12 @@ suite: try {
   const assertStrokeGeometry = async () => {
     assert.deepEqual(
       await run(`(() => {
-      const wrapper = ${query(`${artwork} #outline`)};
+      const wrapper = ${query(`${artwork} [id$=":outline"]`)};
       const [original, expanded] = wrapper.children;
-      const ring = ${query(`${artwork} #ring`)};
+      const ring = ${query(`${artwork} [id$=":ring"]`)};
       const hit = (path, x, y) => path.isPointInFill(new DOMPoint(x, y));
       return [wrapper.localName, wrapper.parentElement.getAttribute('transform'),
-        wrapper.previousElementSibling.id, wrapper.nextElementSibling.id,
+        wrapper.previousElementSibling.id.split(':').pop(), wrapper.nextElementSibling.id.split(':').pop(),
         wrapper.getAttribute('transform'), wrapper.getAttribute('opacity'),
         original.getAttribute('d'), original.getAttribute('fill'),
         expanded.getAttribute('fill'), expanded.getAttribute('fill-opacity'),
@@ -1519,7 +1525,7 @@ suite: try {
     });
     await drop("stroke.svg", strokeFixture);
     await waitFor(
-      () => get(`${artwork} path#outline`, "isConnected"),
+      () => get(`${artwork} path[id$=":outline"]`, "isConnected"),
       "stroke fixture",
     );
     await pointerClick(button("Select tool"));
@@ -1681,7 +1687,7 @@ suite: try {
     );
   const addArc = async (id) => {
     const [x, y, hit] = await run(`(() => {
-      const n = ${query(`${artwork} #${id}`)};
+      const n = ${query(`${artwork} [id$=":${id}"]`)};
       const p = n.getPointAtLength(n.getTotalLength() * .28).matrixTransform(n.getScreenCTM());
       return [p.x, p.y, Boolean(document.elementFromPoint(p.x, p.y)?.closest(${JSON.stringify(stage)}))];
     })()`);
@@ -1694,7 +1700,7 @@ suite: try {
     const coordinates = ${JSON.stringify(points)};
     const delta = .09;
     return ['arc-open', 'arc-ring'].map((id, i) => {
-      const n = ${query(artwork)}.querySelector('#' + id${expanded ? ` + (i ? '' : ' > path:last-child')` : ""});
+      const n = ${query(artwork)}.querySelector('[id$=":' + id + '"]'${expanded ? ` + (i ? '' : ' > path:last-child')` : ""});
       const hit = (x, y) => n.${expanded ? "isPointInFill" : "isPointInStroke"}(new DOMPoint(x, y));
       if (coordinates) return coordinates[i].map(([x,y]) => hit(x,y));
       const out = [];
@@ -1719,7 +1725,9 @@ suite: try {
     const original = await artworkText();
     const matrix = (node) =>
       `'abcdef'.split('').map(k => (${node}).getCTM()[k])`;
-    const sourceMatrix = await run(matrix(query(`${artwork} #arc-open`)));
+    const sourceMatrix = await run(
+      matrix(query(`${artwork} [id$=":arc-open"]`)),
+    );
     if (width === 400) await pointerClick(button("Collapse left sidebar"));
     await settleLayout();
     await addArc("arc-elliptic");
@@ -1754,11 +1762,11 @@ suite: try {
     const assertArcArtwork = async () => {
       const result = await run(`(() => {
         const svg = ${query(artwork)};
-        const g = svg.querySelector('#arc-open');
+        const g = svg.querySelector('[id$=":arc-open"]');
         const [fill, outline] = g.children;
-        const ring = svg.querySelector('#arc-ring');
+        const ring = svg.querySelector('[id$=":arc-ring"]');
         return { physical: ['width','height','viewBox'].map(n => svg.getAttribute(n)),
-          order: Array.from(g.parentElement.children, n => n.id),
+          order: Array.from(g.parentElement.children, n => n.id.split(':').pop()),
           parent: g.parentElement.getAttribute('transform'),
           transform: g.getAttribute('transform'), opacity: g.getAttribute('opacity'),
           fill: ['d','fill','stroke'].map(n => fill.getAttribute(n)),
@@ -1883,7 +1891,7 @@ suite: try {
     assert.equal(await get(artwork, 'getAttribute("width")'), "230mm");
     assert.equal(await get(artwork, 'getAttribute("height")'), "890mm");
     assert.equal(await count(`${artwork} > g`), 16);
-    assert.equal(await count(`${artwork} > g#flower-lattice`), 1);
+    assert.equal(await count(`${artwork} > g[id$=":flower-lattice"]`), 1);
     const cutPaths = () =>
       run(
         `Array.from(${query(artwork)}.querySelectorAll('path'), path => path.getAttribute('d'))`,
@@ -1973,7 +1981,7 @@ suite: try {
         );
         assert.deepEqual(await run("[innerWidth, innerHeight]"), [width, 760]);
         await pointerClick(button("Close guide"));
-        const motif = `${artwork} #${id}-motif`;
+        const motif = `${artwork} [id$=":${id}-motif"]`;
         const choose = async () => {
           await pointerClick(button("Samples"));
           const index = await run(

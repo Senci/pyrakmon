@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import {
   artwork,
   button,
@@ -10,6 +11,7 @@ import {
   stage,
   withChromium,
 } from "./svelte-harness.mjs";
+import { withSvgTable } from "./svelte-svg-font.mjs";
 
 const files = "node_modules/@fontsource/inter/files/inter-latin-400-normal";
 const woff = resolve(`${files}.woff`);
@@ -135,6 +137,41 @@ await withChromium(async (page) => {
     assert.equal(await run(`${query(dialog)}`), null);
   }
 
+  // A font may carry an SVG document per glyph. It must never reach the page.
+  const scratch = await mkdtemp(join(tmpdir(), "pyrakmon-font-"));
+  try {
+    const path = join(scratch, "svg-glyphs.ttf");
+    await writeFile(
+      path,
+      await withSvgTable(
+        woff,
+        `<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" onload="window.fontMarkupRan=true"><rect class="from-font" width="10" height="10"/></svg>`,
+      ),
+    );
+    await open();
+    await resize(1280);
+    await drop("svg-font.svg", source);
+    await run(`(()=>{
+      window.fontMarkup=0;
+      const seen=(node)=>node.nodeType===1&&(node.matches('.from-font,[onload]')||node.querySelector('.from-font,[onload]'));
+      new MutationObserver(records=>{for(const {addedNodes} of records)for(const node of addedNodes)if(seen(node))window.fontMarkup++})
+        .observe(document,{childList:true,subtree:true});
+    })()`);
+    await run(`${query(stage)}.focus()`);
+    await key("t", shift);
+    await font(path);
+    await send("Input.insertText", { text: "HI" });
+    await waitFor(ready, "a font with SVG glyphs still gives outlines");
+    await click(add);
+    assert.deepEqual(await layers(), ["HI"]);
+    // Glyph images would be decoded and inserted asynchronously.
+    await run("new Promise(ok=>setTimeout(ok,300))");
+    assert.equal(await run("window.fontMarkup"), 0, "no markup from the font");
+    assert.equal(await run("window.fontMarkupRan"), undefined);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+
   // Installed fonts, where the browser allows it.
   await send("Browser.grantPermissions", {
     permissions: ["localFonts"],
@@ -154,5 +191,5 @@ await withChromium(async (page) => {
   await waitFor(ready, "an installed font works");
 });
 console.log(
-  "PASS text: outlines match live text, physical letter height, installed and file fonts, refusals, export and Undo at 1280 and 400 px",
+  "PASS text: outlines match live text, physical letter height, installed and file fonts, no markup from SVG fonts, refusals, export and Undo at 1280 and 400 px",
 );

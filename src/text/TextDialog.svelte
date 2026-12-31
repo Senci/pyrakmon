@@ -43,6 +43,7 @@
   let loaded = $state.raw<LoadedFont | null>(null);
   let message = $state("");
   let request = 0;
+  let closed = false;
 
   const root = $derived(shown ? readSnapshot(session.committed) : null);
   const paper = $derived(root && paperUnit(root));
@@ -81,6 +82,7 @@
     void restore();
   }
   onDestroy(() => {
+    closed = true;
     request++;
     loaded?.dispose();
   });
@@ -105,6 +107,7 @@
     } catch {
       installed = [];
     }
+    if (closed) return;
     if (!installed.length) {
       message =
         "Installed fonts aren’t available here. Open a font file instead.";

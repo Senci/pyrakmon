@@ -198,7 +198,7 @@ try {
     await click(button("Close guide"));
     await open(input);
     await waitFor(
-      () => get(`${artwork} #original`, "isConnected"),
+      () => get(`${artwork} [id$=":original"]`, "isConnected"),
       "Fixture opens",
     );
     await frame();

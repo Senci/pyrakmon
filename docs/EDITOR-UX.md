@@ -46,7 +46,7 @@
 
 - Files already in the editor's subset open exactly as written.
 - Other SVGs are converted: style sheets and inline styles become attributes, `use` copies become ordinary shapes, and editor metadata is dropped. The original file never changes.
-- Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Gradients become one solid color, patterns gray. **Open without it** continues; **Cancel** leaves the current document alone.
+- Content the editor can't keep, such as text, images, clipping, masks and filters, is listed in a dialog first. Patterns become gray. **Open without it** continues; **Cancel** leaves the current document alone.
 - Linear and radial gradients are kept, in one `<defs>` without links between them. They move with their shapes and survive copy and paste. Shapes with a gradient cannot be combined with Boolean commands, and a gradient stroke cannot be expanded.
 - Hidden layers stay in the file, hidden.
 - Styles are resolved by the browser in an isolated frame that cannot load anything, then written as plain attributes.

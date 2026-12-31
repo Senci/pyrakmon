@@ -149,7 +149,7 @@ try {
     const bounds = (selector) => {const { x, y, width, height } = document.querySelector(selector).getBoundingClientRect(); return [x, y, width, height]};
     const svg = ${query(artwork)};
     return { canvas: bounds(${JSON.stringify(stage)}), paper: bounds(${JSON.stringify(`${stage} .paper`)}),
-      attrs: ['width', 'height', 'viewBox'].map(n => svg.getAttribute(n)), shape: svg.querySelector('#test-panel').outerHTML };
+      attrs: ['width', 'height', 'viewBox'].map(n => svg.getAttribute(n)), shape: svg.querySelector('[id$=":test-panel"]').outerHTML };
   })()`);
   const failures = [];
   const evidence = {};
@@ -186,7 +186,7 @@ try {
     await click(button("Close guide"));
     await openSvg(valid);
     await waitFor(
-      () => run(`!!${query(`${artwork} #test-panel`)}`),
+      () => run(`!!${query(`${artwork} [id$=":test-panel"]`)}`),
       "imported SVG",
     );
     await settle();

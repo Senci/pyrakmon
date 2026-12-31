@@ -141,7 +141,7 @@ try {
   </g>
 </svg>`;
   const layer = (id) => `.layers button[title="${id}"]`;
-  const art = (id) => `${artwork} #${id}`;
+  const art = (id) => `${artwork} [id$=":${id}"]`;
   const button = (label) => `button[aria-label="${label}"]`;
   const item = (label) => `[role="menuitem"][aria-label="${label}"]`;
   const menu = '[role="menu"][aria-label="Canvas and Layers actions"]';
@@ -150,7 +150,7 @@ try {
       `Array.from(document.querySelectorAll('.layers [aria-pressed="true"]'), n => n.title)`,
     );
   const children = (sel) =>
-    run(`Array.from(${query(sel)}.children, n => n.id)`);
+    run(`Array.from(${query(sel)}.children, n => n.id.split(':').pop())`);
   const markup = () => run(`${query(artwork)}.outerHTML`);
   const focused = (sel) => run(`document.activeElement === ${query(sel)}`);
   const load = async (svg, name) => {
@@ -216,11 +216,11 @@ try {
   const exportCopy = () => clickAt(button("Export SVG copy"));
   const paint = () =>
     run(
-      `['inner','dot'].map(id=>{const el=document.querySelector(${JSON.stringify(artwork)}+' #'+id);const m=el.getCTM(),s=getComputedStyle(el);return [[m.a,m.b,m.c,m.d,m.e,m.f].map(x=>Math.round(x*1e4)/1e4),s.fill,s.stroke,s.strokeWidth]})`,
+      `['inner','dot'].map(id=>{const el=document.querySelector(${JSON.stringify(artwork)}+' [id$=":'+id+'"]');const m=el.getCTM(),s=getComputedStyle(el);return [[m.a,m.b,m.c,m.d,m.e,m.f].map(x=>Math.round(x*1e4)/1e4),s.fill,s.stroke,s.strokeWidth]})`,
     );
   const topAtOverlap = () =>
     run(
-      `(()=>{const p=new DOMPoint(40,9).matrixTransform(${query(artwork)}.getScreenCTM());return document.elementsFromPoint(p.x,p.y).find(n=>n instanceof SVGRectElement && n.closest('.paper'))?.id})()`,
+      `(()=>{const p=new DOMPoint(40,9).matrixTransform(${query(artwork)}.getScreenCTM());return document.elementsFromPoint(p.x,p.y).find(n=>n instanceof SVGRectElement && n.closest('.paper'))?.id.split(':').pop()})()`,
     );
   for (const width of [400, 1280]) {
     await send("Emulation.setDeviceMetricsOverride", {

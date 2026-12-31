@@ -107,7 +107,7 @@ try {
   for (let i = 0; i < 60 && !(await run("!!window.canvasTest")); i++)
     await delay(30);
   assert.ok(
-    await run('!!document.querySelector("[data-pyrakmon-canvas] #a")'),
+    await run(`!!document.querySelector('[data-pyrakmon-canvas] [id$=":a"]')`),
     "canvas renders artwork",
   );
   await run(`addEventListener('pointermove', (e) => {
@@ -210,7 +210,7 @@ try {
   await run(
     "new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))",
   );
-  const a = await point("#a", 21, 20);
+  const a = await point('[id$=":a"]', 21, 20);
   const base = await state();
   await drag(a, a);
   assert.deepEqual(
@@ -248,21 +248,21 @@ try {
   const next = add(a, 31, 18);
   await drag(a, next);
   assert.deepEqual((await state()).selection, [[0, 0, 0]]);
-  near(await point("#a", 21, 20), next);
+  near(await point('[id$=":a"]', 21, 20), next);
   await undo();
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   assert.equal((await state()).exported, base.exported);
   await run("canvasTest.selectLayer([0])");
   await start(a);
   await move(next);
-  near(await point("#a", 21, 20), next);
+  near(await point('[id$=":a"]', 21, 20), next);
   assert.equal((await state()).exported, base.exported, "draft must not leak");
   await press("Escape", "Escape", 27);
   await end(next);
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   assert.equal((await state()).history, 0);
   await drag(a, next);
-  near(await point("#a", 21, 20), next);
+  near(await point('[id$=":a"]', 21, 20), next);
   assert.deepEqual(
     (await state()).selection,
     [[0]],
@@ -270,7 +270,7 @@ try {
   );
   assert.equal((await state()).history, 1);
   await undo();
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   assert.deepEqual((await state()).exported, base.exported);
 
   const pendingPaths = () =>
@@ -279,7 +279,7 @@ try {
     );
   await run(`document.body.style.setProperty('--vs-accent','#d19cff')`);
   const from = add(a, -60, -70),
-    to = add(await point("#b", 86.5, 40), 65, 75);
+    to = add(await point('[id$=":b"]', 86.5, 40), 65, 75);
   await start(from);
   await move(to);
   assert.deepEqual(
@@ -294,7 +294,7 @@ try {
     "rgb(209, 156, 255)",
   );
   assert.equal(
-    await run(`getComputedStyle(document.querySelector('#a')).fill`),
+    await run(`getComputedStyle(document.querySelector('[id$=":a"]')).fill`),
     "rgb(135, 206, 235)",
     "theme never recolors authored fill",
   );
@@ -316,7 +316,7 @@ try {
     [[0]],
     "Escape retains original selection",
   );
-  const b = await point("#b", 86.5, 40);
+  const b = await point('[id$=":b"]', 86.5, 40);
   const aboveB = add(b, 0, -85),
     belowB = add(b, 55, 75);
   await start(aboveB, 8);
@@ -344,18 +344,18 @@ try {
   );
   await start(a);
   await move(next);
-  near(await point("#a", 21, 20), next);
-  near(await point("#b", 86.5, 40), add(b, 31, 18));
+  near(await point('[id$=":a"]', 21, 20), next);
+  near(await point('[id$=":b"]', 86.5, 40), add(b, 31, 18));
   await end(next);
   assert.equal((await state()).history, 1, "whole multiselection has one undo");
   await undo();
-  near(await point("#a", 21, 20), a);
-  near(await point("#b", 86.5, 40), b);
+  near(await point('[id$=":a"]', 21, 20), a);
+  near(await point('[id$=":b"]', 86.5, 40), b);
   await run('canvasTest.tool("hand")');
   await drag(a, next);
-  near(await point("#a", 21, 20), next);
+  near(await point('[id$=":a"]', 21, 20), next);
   await run("canvasTest.fit()");
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   await send("Input.dispatchMouseEvent", {
     type: "mouseWheel",
     x: a[0],
@@ -364,17 +364,17 @@ try {
     deltaY: -80,
     modifiers: 2,
   });
-  near(await point("#a", 21, 20), a, 1.5);
+  near(await point('[id$=":a"]', 21, 20), a, 1.5);
   assert.ok(
-    (await point("#b", 86.5, 40))[0] > b[0] + 10,
+    (await point('[id$=":b"]', 86.5, 40))[0] > b[0] + 10,
     "wheel zoom enlarges drawing",
   );
   await run("canvasTest.fit()");
   const outside = [940, 690];
   await drag(a, outside);
-  near(await point("#a", 21, 20), outside, 0.2);
+  near(await point('[id$=":a"]', 21, 20), outside, 0.2);
   await run("canvasTest.fit()");
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   assert.equal((await state()).history, 0);
   const art = "[data-pyrakmon-canvas] .paper > svg";
   for (const [tool, attrs, expected, endpoint, modifiers] of [
@@ -428,23 +428,23 @@ try {
       code: "Space",
       windowsVirtualKeyCode: 32,
     });
-  const still = await point("#b", 85, 38);
+  const still = await point('[id$=":b"]', 85, 38);
   await spaceKey("keyDown");
   await drag(still, add(still, 21, 12));
   await spaceKey("keyUp");
-  near(await point("#a", 21, 20), add(a, 21, 12), 0.2);
-  near(await point("#b", 85, 38), still, 0.2);
+  near(await point('[id$=":a"]', 21, 20), add(a, 21, 12), 0.2);
+  near(await point('[id$=":b"]', 85, 38), still, 0.2);
   await undo();
   await spaceKey("keyDown");
   await start(still);
   const angled = add(still, 40, 20);
   await mouse("mouseMoved", ...angled, 1, 8);
   await frame();
-  near(await point("#a", 21, 20), add(a, 30, 30), 0.2);
+  near(await point('[id$=":a"]', 21, 20), add(a, 30, 30), 0.2);
   await mouse("mouseReleased", ...angled, 0, 8);
   await spaceKey("keyUp");
   await undo();
-  near(await point("#a", 21, 20), a, 0.2);
+  near(await point('[id$=":a"]', 21, 20), a, 0.2);
   const cursor = await run(
     `getComputedStyle(document.querySelector('[data-handle="resize"][data-ix="1"][data-iy="1"]')).cursor`,
   );
@@ -455,55 +455,55 @@ try {
     ),
     /^url/,
   );
-  const fixed = await point("#a", 18, 16);
-  const resized = await point("#a", 36, 37);
+  const fixed = await point('[id$=":a"]', 18, 16);
+  const resized = await point('[id$=":a"]', 36, 37);
   await start(resize);
   await move(resized);
-  near(await point("#a", 18, 16), fixed, 0.2);
-  near(await point("#a", 30, 30), resized, 0.2);
+  near(await point('[id$=":a"]', 18, 16), fixed, 0.2);
+  near(await point('[id$=":a"]', 30, 30), resized, 0.2);
   assert.equal((await state()).exported, base.exported);
   await press("Escape", "Escape", 27);
   await end(resized);
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
   assert.equal((await state()).history, 0, "cancelled resize adds no history");
   await drag(resize, resized);
   await undo();
-  near(await point("#a", 21, 20), a);
-  const flipped = await point("#a", 13, 35);
+  near(await point('[id$=":a"]', 21, 20), a);
+  const flipped = await point('[id$=":a"]', 13, 35);
   await drag(resize, flipped);
-  near(await point("#a", 18, 16), fixed, 0.2);
-  near(await point("#a", 30, 30), flipped, 0.2);
+  near(await point('[id$=":a"]', 18, 16), fixed, 0.2);
+  near(await point('[id$=":a"]', 30, 30), flipped, 0.2);
   await undo();
-  const center = await point("#a", 24, 23);
-  const centered = await point("#a", 33, 37);
+  const center = await point('[id$=":a"]', 24, 23);
+  const centered = await point('[id$=":a"]', 33, 37);
   await start(resize, 2);
   await move(centered, 1, 2);
   await frame();
-  near(await point("#a", 24, 23), center, 0.2);
+  near(await point('[id$=":a"]', 24, 23), center, 0.2);
   await mouse("mouseReleased", ...centered, 0, 2);
   await frame();
-  near(await point("#a", 30, 30), centered, 0.2);
+  near(await point('[id$=":a"]', 30, 30), centered, 0.2);
   await undo();
   const pivot = await handlePoint('[data-handle="pivot"]');
-  const movedPivot = await point("#a", 22, 27);
+  const movedPivot = await point('[id$=":a"]', 22, 27);
   await drag(pivot, movedPivot);
   near(await handlePoint('[data-handle="pivot"]'), movedPivot, 0.2);
   assert.equal((await state()).history, 0, "pivot is editor state");
   const rot = await handlePoint('[data-handle="rotate"]');
   const rotated = (p) =>
     run(
-      `(()=>{const m=document.querySelector('#a').parentElement.getScreenCTM();const c=new DOMPoint(${movedPivot[0]},${movedPivot[1]}).matrixTransform(m.inverse());const q=new DOMPoint(${p[0]},${p[1]}).matrixTransform(m.inverse());const r=new DOMPoint(c.x-(q.y-c.y),c.y+(q.x-c.x)).matrixTransform(m);return [r.x,r.y]})()`,
+      `(()=>{const m=document.querySelector('[id$=":a"]').parentElement.getScreenCTM();const c=new DOMPoint(${movedPivot[0]},${movedPivot[1]}).matrixTransform(m.inverse());const q=new DOMPoint(${p[0]},${p[1]}).matrixTransform(m.inverse());const r=new DOMPoint(c.x-(q.y-c.y),c.y+(q.x-c.x)).matrixTransform(m);return [r.x,r.y]})()`,
     );
   const target = await rotated(rot),
     expected = await rotated(a);
   await start(rot);
   await move(target);
-  near(await point("#a", 21, 20), expected, 0.2);
-  near(await point("#a", 22, 27), movedPivot, 0.2);
+  near(await point('[id$=":a"]', 21, 20), expected, 0.2);
+  near(await point('[id$=":a"]', 22, 27), movedPivot, 0.2);
   await end(target);
   assert.equal((await state()).history, 1);
   await undo();
-  near(await point("#a", 21, 20), a);
+  near(await point('[id$=":a"]', 21, 20), a);
 
   await press("2", "Digit2", 50);
   assert.equal(
@@ -511,10 +511,10 @@ try {
     "node",
     "2 enters Node context",
   );
-  const pathData = (sel = "#curve") =>
+  const pathData = (sel = '[id$=":curve"]') =>
     run(`document.querySelector(${JSON.stringify(sel)}).getAttribute('d')`);
   const originalD = await pathData();
-  const curveKnot = await point("#curve", 56, 73.222222);
+  const curveKnot = await point('[id$=":curve"]', 56, 73.222222);
   await drag(curveKnot, curveKnot);
   const getAnchor = (i) =>
     handlePoint(`[data-handle="anchor"][data-index="${i}"]`);
@@ -566,7 +566,7 @@ try {
   );
   await end(nodeTo);
   await start(second);
-  const multiTarget = await point("#curve", 54, 75);
+  const multiTarget = await point('[id$=":curve"]', 54, 75);
   await move(multiTarget);
   near(
     (await pathData())
@@ -589,7 +589,7 @@ try {
   await drag(first, first);
   const ctrl = await getControl(1, 0);
   assert.ok(ctrl, "Bézier controls appear on the selected path");
-  const movedCtrl = await point("#curve", 41, 59);
+  const movedCtrl = await point('[id$=":curve"]', 41, 59);
   await start(ctrl);
   await move(movedCtrl);
   near(
@@ -674,7 +674,7 @@ try {
   assert.equal(await disabled("Join coincident endpoints"), true);
   const bbox = () =>
     run(
-      `(()=>{const {x,y,width,height}=document.querySelector('#curve').getBBox();return [x,y,width,height]})()`,
+      `(()=>{const {x,y,width,height}=document.querySelector('[id$=":curve"]').getBBox();return [x,y,width,height]})()`,
     );
   const curveBox = await bbox();
   await cmd("Reverse path direction");
@@ -721,7 +721,7 @@ try {
   );
   await undo();
   const repeatLimit = await run(
-    `(()=>{const r=document.querySelector('#outer').getBoundingClientRect();return [r.right+8,r.bottom+8]})()`,
+    `(()=>{const r=document.querySelector('[id$=":outer"]').getBoundingClientRect();return [r.right+8,r.bottom+8]})()`,
   );
   await run("canvasTest.ghost()");
   assert.equal(
@@ -739,7 +739,7 @@ try {
   await start(add(a, -60, -70));
   assert.ok(
     await run(
-      `document.querySelector('#outer').getBoundingClientRect().right > ${repeatLimit[0]}`,
+      `document.querySelector('[id$=":outer"]').getBoundingClientRect().right > ${repeatLimit[0]}`,
     ),
     "fixture ghost extends the visible group bounds beyond the marquee",
   );
@@ -808,7 +808,7 @@ try {
   await press("Escape", "Escape", 27);
   await end(to);
   const [seedStart, seedEnd] = await run(`(() => {
-    const r = document.querySelector('#curve').getBoundingClientRect();
+    const r = document.querySelector('[id$=":curve"]').getBoundingClientRect();
     return [[r.left - 4, r.top - 4], [r.right + 4, r.bottom + 4]];
   })()`);
   await dumpPointerTrace?.("Before linked seed marquee");
@@ -993,14 +993,14 @@ try {
   await press("1", "Digit1", 49);
   await run(`canvasTest.curveVariant('M62 38 H95', 'none');
     const thinStyle = document.createElement('style');
-    thinStyle.textContent = '#curve { stroke-width: .035; } #b { x: 86px; y: 38.3px; width: .5px; height: .4px; }';
+    thinStyle.textContent = '[id$=":curve"] { stroke-width: .035; } [id$=":b"] { x: 86px; y: 38.3px; width: .5px; height: .4px; }';
     document.head.append(thinStyle);`);
   await frame();
   const thinBefore = await state();
-  const thin = await point("#curve", 72, 38);
+  const thin = await point('[id$=":curve"]', 72, 38);
   const thinNear = add(thin, 0, 2);
   const preciseTarget = ([x, y]) =>
-    run(`document.elementFromPoint(${x}, ${y})?.id`);
+    run(`document.elementFromPoint(${x}, ${y})?.id.split(':').pop()`);
   assert.notEqual(await preciseTarget(thinNear), "curve");
   await drag([15, 25], [15, 25]);
   await drag(thinNear, thinNear);
@@ -1009,7 +1009,7 @@ try {
     [[2]],
     "near-miss selects a hairline",
   );
-  const small = await point("#b", 86.25, 38.5);
+  const small = await point('[id$=":b"]', 86.25, 38.5);
   assert.equal(
     await preciseTarget(small),
     "b",

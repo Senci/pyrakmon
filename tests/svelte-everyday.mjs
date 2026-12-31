@@ -21,7 +21,9 @@ await withChromium(async (page) => {
   const { click, drop, key, layers, markup, open, resize, run, status } = page;
   const layer = (id) => `.layers button[title="${id}"]`;
   const ids = () =>
-    run(`Array.from(${query(artwork)}.children,n=>n.id).filter(Boolean)`);
+    run(
+      `Array.from(${query(artwork)}.children,n=>n.id.split(':').pop()).filter(Boolean)`,
+    );
   /** Painted box in millimetres from the artboard corner, not editor pixels. */
   const box = (selector) =>
     run(
@@ -45,23 +47,31 @@ await withChromium(async (page) => {
     await click(layer("a"));
     await run(`${query(stage)}.focus()`);
     await key("ArrowRight");
-    assert.deepEqual(await box("#a"), [7, 6, 20, 10], "one unit right");
+    assert.deepEqual(await box('[id$=":a"]'), [7, 6, 20, 10], "one unit right");
     await key("ArrowDown", shift);
-    assert.deepEqual(await box("#a"), [7, 16, 20, 10], "ten units down");
+    assert.deepEqual(
+      await box('[id$=":a"]'),
+      [7, 16, 20, 10],
+      "ten units down",
+    );
     assert.deepEqual(await layers(), ["a"], "nudging keeps the selection");
     await key("z");
     assert.equal(await markup(), original, "one Undo covers a nudge run");
     assert.deepEqual(await layers(), ["a"]);
     await key("ArrowLeft", 0, { hold: 30 });
-    assert.deepEqual(await box("#a"), [-25, 6, 20, 10], "holding repeats");
+    assert.deepEqual(
+      await box('[id$=":a"]'),
+      [-25, 6, 20, 10],
+      "holding repeats",
+    );
     await key("z");
     assert.equal(await markup(), original, "a held key is one Undo step");
     await click(layer("inner"));
     await run(`${query(stage)}.focus()`);
-    const turned = await box("#inner");
+    const turned = await box('[id$=":inner"]');
     await key("ArrowRight");
     assert.deepEqual(
-      await box("#inner"),
+      await box('[id$=":inner"]'),
       [turned[0] + 1, ...turned.slice(1)],
       "moves along the page, not the rotated parent",
     );
@@ -72,7 +82,7 @@ await withChromium(async (page) => {
     await key("a", ctrl);
     assert.deepEqual(await layers(), ["a", "turned", "c"]);
     await key("ArrowUp");
-    assert.deepEqual(await box("#c"), [59, 33, 12, 12]);
+    assert.deepEqual(await box('[id$=":c"]'), [59, 33, 12, 12]);
     await key("z");
     assert.equal(await markup(), original);
 
@@ -89,7 +99,10 @@ await withChromium(async (page) => {
       "c-copy",
     ]);
     assert.deepEqual(await layers(), ["a-copy", "turned-copy", "c-copy"]);
-    assert.deepEqual(await box("#turned-copy"), await box("#turned"));
+    assert.deepEqual(
+      await box('[id$=":turned-copy"]'),
+      await box('[id$=":turned"]'),
+    );
     await key("z");
     assert.equal(await markup(), original, "paste is one Undo step");
     await key("y", ctrl);
@@ -101,14 +114,19 @@ await withChromium(async (page) => {
     await copy();
     await run(`${query(stage)}.focus()`);
     await paste();
-    assert.deepEqual(await box("#inner-copy"), await box("#inner"));
+    assert.deepEqual(
+      await box('[id$=":inner-copy"]'),
+      await box('[id$=":inner"]'),
+    );
     assert.equal(
-      await run(`getComputedStyle(${query(`${artwork} #inner-copy`)}).fill`),
+      await run(
+        `getComputedStyle(${query(`${artwork} [id$=":inner-copy"]`)}).fill`,
+      ),
       "rgb(34, 119, 170)",
     );
     assert.equal(
       await run(
-        `${query(`${artwork} #inner-copy`)}.parentElement.getAttribute('opacity')`,
+        `${query(`${artwork} [id$=":inner-copy"]`)}.parentElement.getAttribute('opacity')`,
       ),
       "0.5",
     );
@@ -123,12 +141,14 @@ await withChromium(async (page) => {
     await drop(`fine-${width}.svg`, fine);
     await paste();
     assert.deepEqual(
-      await box("#a-copy"),
+      await box('[id$=":a-copy"]'),
       [6, 6, 20, 10],
       "physical size and place survive another scale",
     );
     assert.equal(
-      await run(`getComputedStyle(${query(`${artwork} #a-copy`)}).stroke`),
+      await run(
+        `getComputedStyle(${query(`${artwork} [id$=":a-copy"]`)}).stroke`,
+      ),
       "rgb(35, 51, 68)",
       "paint inherited from the source document survives",
     );

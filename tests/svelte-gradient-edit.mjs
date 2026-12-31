@@ -26,7 +26,7 @@ await withChromium(async (page) => {
   /** Attributes of the gradient an object is filled with, and its stops. */
   const fill = (id) =>
     run(
-      `(()=>{const svg=${query(artwork)},read=n=>Object.fromEntries(Array.from(n.attributes,a=>[a.name,a.value]).filter(([k])=>k!=='id')),g=svg.querySelector('#'+CSS.escape(svg.querySelector('#${id}').getAttribute('fill').slice(5,-1)));return [g.localName,read(g),Array.from(g.children,read)]})()`,
+      `(()=>{const svg=${query(artwork)},read=n=>Object.fromEntries(Array.from(n.attributes,a=>[a.name,a.value]).filter(([k])=>k!=='id')),g=svg.querySelector('#'+CSS.escape(svg.querySelector('[id$=":${id}"]').getAttribute('fill').slice(5,-1)));return [g.localName,read(g),Array.from(g.children,read)]})()`,
     );
   const definitions = () =>
     run(`${query(artwork)}.querySelectorAll('defs > *').length`);
@@ -185,7 +185,7 @@ await withChromium(async (page) => {
   );
   assert.ok(copies.length > 1);
   assert.equal(new Set(copies).size, 1);
-  assert.match(copies[0], /^url\(#gradient/);
+  assert.match(copies[0], /^url\(#[\w-]+:gradient/);
 });
 console.log(
   "PASS gradient editing: create, angle, stops, preview, shared and linked objects, export and one Undo at 1280 and 400 px",

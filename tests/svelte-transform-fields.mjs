@@ -27,7 +27,7 @@ await withChromium(async (page) => {
   /** Rendered box in millimetres, measured independently of the editor. */
   const box = (id) =>
     run(
-      `(()=>{const svg=${query(artwork)},n=svg.querySelector('#${id}'),m=svg.getScreenCTM().inverse().multiply(n.getScreenCTM()),b=n.getBBox(),v=svg.viewBox.baseVal,k=100/v.width;const p=[[b.x,b.y],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m)),r=n=>Math.round(n*1000)/1000;const x=p.map(q=>(q.x-v.x)*k),y=p.map(q=>(q.y-v.y)*k);return [Math.min(...x),Math.min(...y),Math.abs(x[0]-x[1]),Math.abs(y[0]-y[1])].map(r)})()`,
+      `(()=>{const svg=${query(artwork)},n=svg.querySelector('[id$=":${id}"]'),m=svg.getScreenCTM().inverse().multiply(n.getScreenCTM()),b=n.getBBox(),v=svg.viewBox.baseVal,k=100/v.width;const p=[[b.x,b.y],[b.x+b.width,b.y+b.height]].map(([x,y])=>new DOMPoint(x,y).matrixTransform(m)),r=n=>Math.round(n*1000)/1000;const x=p.map(q=>(q.x-v.x)*k),y=p.map(q=>(q.y-v.y)*k);return [Math.min(...x),Math.min(...y),Math.abs(x[0]-x[1]),Math.abs(y[0]-y[1])].map(r)})()`,
     );
   const type = async (label, text, commit = "Enter") => {
     await click(field(label));
@@ -85,7 +85,7 @@ await withChromium(async (page) => {
     );
     for (let i = 0; i < 3; i++) await click(button("Rotate 90° clockwise"));
     assert.equal(
-      await run(`${query(`${artwork} #a`)}.hasAttribute('transform')`),
+      await run(`${query(`${artwork} [id$=":a"]`)}.hasAttribute('transform')`),
       false,
       "a full turn leaves no residue",
     );
@@ -115,7 +115,7 @@ await withChromium(async (page) => {
     assert.deepEqual(await box("flat"), [35, 55, 20, 0]);
     await click(button("Flip horizontally"));
     assert.equal(
-      await run(`${query(`${artwork} #a`)}.hasAttribute('transform')`),
+      await run(`${query(`${artwork} [id$=":a"]`)}.hasAttribute('transform')`),
       false,
     );
     await undo();
@@ -134,7 +134,7 @@ await withChromium(async (page) => {
   await run(`${query(stage)}.focus()`);
   await key("ArrowRight", 0, { hold: 20 });
   assert.equal(
-    await run(`${query(`${artwork} #a`)}.getAttribute('transform')`),
+    await run(`${query(`${artwork} [id$=":a"]`)}.getAttribute('transform')`),
     "translate(21 0)",
   );
 

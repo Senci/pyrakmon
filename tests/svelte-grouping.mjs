@@ -90,7 +90,7 @@ try {
   };
   async function clickShape(id, modifiers = 0, fraction = 0.5) {
     const [x, y] = await run(
-      `(() => {const r=${query(`${artwork} #${id}`)}.getBoundingClientRect();return [r.x+r.width*${fraction},r.y+r.height/2]})()`,
+      `(() => {const r=${query(`${artwork} [id$=":${id}"]`)}.getBoundingClientRect();return [r.x+r.width*${fraction},r.y+r.height/2]})()`,
     );
     for (const type of ["mousePressed", "mouseReleased"])
       await send("Input.dispatchMouseEvent", {
@@ -144,7 +144,7 @@ try {
     `(() => {const transfer=new DataTransfer();transfer.items.add(new File([${JSON.stringify(source)}],'grouping.svg',{type:'image/svg+xml'}));${query(stage)}.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:transfer}));})()`,
   );
   await waitFor(
-    () => run(`!!${query(`${artwork} #front`)}`),
+    () => run(`!!${query(`${artwork} [id$=":front"]`)}`),
     "grouping SVG loaded",
   );
   await run(`${query(stage)}.focus()`);
@@ -152,11 +152,11 @@ try {
   const original = await content();
   const geometry = () =>
     run(
-      `['back','front'].map(id=>{const el=${query(artwork)}.querySelector('#'+id);const m=el.getCTM();return [el.outerHTML, m.a,m.b,m.c,m.d,m.e,m.f];})`,
+      `['back','front'].map(id=>{const el=${query(artwork)}.querySelector('[id$=":'+id+'"]');const m=el.getCTM();return [el.outerHTML, m.a,m.b,m.c,m.d,m.e,m.f];})`,
     );
   const before = await geometry();
   const frontCenter = await run(`(() => {
-    const r = ${query(`${artwork} #front`)}.getBoundingClientRect();
+    const r = ${query(`${artwork} [id$=":front"]`)}.getBoundingClientRect();
     return [r.x + r.width / 2, r.y + r.height / 2];
   })()`);
   async function pointer(type, [x, y], modifiers = 0, held = false) {
@@ -220,11 +220,15 @@ try {
     "Ctrl+G selects the resulting group",
   );
   assert.deepEqual(
-    await run(`Array.from(${query(artwork)}.children, n=>n.id||n.localName)`),
+    await run(
+      `Array.from(${query(artwork)}.children, n=>n.id.split(':').pop()||n.localName)`,
+    ),
     ["before", "g", "after"],
   );
   assert.deepEqual(
-    await run(`Array.from(${query(`${artwork} > g`)}.children, n=>n.id)`),
+    await run(
+      `Array.from(${query(`${artwork} > g`)}.children, n=>n.id.split(':').pop())`,
+    ),
     ["back", "front"],
     "document order, not click order",
   );

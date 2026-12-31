@@ -97,6 +97,9 @@ Geometry and units are independent of the interface and of Hermes, so both build
 
 - No network access, telemetry, shell commands or credentials.
 - The editor reads only files you open, drop or paste. The browser version lists installed fonts only after you ask and the browser agrees. Exports are ordinary downloads.
+- Opened artwork is reduced to an allowed set of elements and attributes. Its IDs get a prefix in the page, so that a
+  file cannot stand in for parts of Hermes. Foreign styles are read in a temporary sandboxed frame that runs no scripts
+  and loads nothing.
 - Preferences, swatches and the last artwork stay in the browser's `localStorage`, also after you remove the plugin.
   `sessionStorage` holds a second copy of the artwork, so that each window reopens its own, until that window closes.
 - To keep no artwork in either, turn off **Reopen last artwork on start**.
@@ -143,7 +146,8 @@ bash scripts/with-private-display.sh node spikes/svelte-host/check-package.mjs <
 ```
 
 It needs a built Hermes Desktop checkout with Electron and Playwright, and Xvfb. The editor that came before the Svelte
-version is in `prototype/`; `bash scripts/check-prototype.sh` still tests it.
+version is in `prototype/`. Its SVG and G-code readers are still part of every build, through `scripts/svg-core.mjs`;
+`bash scripts/check-prototype.sh` tests it.
 
 ## The family
 

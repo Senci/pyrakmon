@@ -44,16 +44,33 @@ export function inverse(node: SVGGraphicsElement | null) {
   return m && [m.a, m.b, m.c, m.d, m.e, m.f].every(Number.isFinite) ? m : null;
 }
 
-/** Reconcile the trusted viewport clone by element-child path. No stage markup is serialized. */
-export function render(root: SVGSVGElement, art: SVGSVGElement) {
+/**
+ * Reconcile the trusted viewport clone by element-child path. No stage markup is serialized.
+ *
+ * The clone is part of the host page, so its IDs and the paint that refers to them start
+ * with `scope:`. Otherwise a file could shadow the host's elements and gradients.
+ */
+export function render(root: SVGSVGElement, art: SVGSVGElement, scope: string) {
+  const scoped = ({ name, value }: Attr) =>
+    name === "id"
+      ? value && `${scope}:${value}`
+      : name === "fill" || name === "stroke"
+        ? value.replace(/^url\(#/, `url(#${scope}:`)
+        : value;
+  function copy(src: Element) {
+    const dst = src.cloneNode(false) as Element;
+    sync(dst, src);
+    return dst;
+  }
   function sync(dst: Element, src: Element) {
     for (const attr of Array.from(dst.attributes)) {
       if (!src.hasAttributeNS(attr.namespaceURI, attr.localName))
         dst.removeAttributeNS(attr.namespaceURI, attr.localName);
     }
     for (const attr of src.attributes) {
-      if (dst.getAttributeNS(attr.namespaceURI, attr.localName) !== attr.value)
-        dst.setAttributeNS(attr.namespaceURI, attr.name, attr.value);
+      const value = scoped(attr);
+      if (dst.getAttributeNS(attr.namespaceURI, attr.localName) !== value)
+        dst.setAttributeNS(attr.namespaceURI, attr.name, value);
     }
     if (src.localName === "title" || src.localName === "desc") {
       if (dst.textContent !== src.textContent)
@@ -63,8 +80,8 @@ export function render(root: SVGSVGElement, art: SVGSVGElement) {
     for (const [i, child] of Array.from(src.children).entries()) {
       const existing = dst.children[i];
       if (existing?.localName === child.localName) sync(existing, child);
-      else if (existing) existing.replaceWith(child.cloneNode(true));
-      else dst.append(child.cloneNode(true));
+      else if (existing) existing.replaceWith(copy(child));
+      else dst.append(copy(child));
     }
     while (dst.children.length > src.children.length)
       dst.lastElementChild!.remove();

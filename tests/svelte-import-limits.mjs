@@ -91,7 +91,7 @@ try {
     ]) {
       await drop(`${label}.svg`, target);
       await paste(source);
-      near(await box("#p"), expected, label);
+      near(await box('[id$=":p"]'), expected, label);
     }
 
     // A copy inside one document looks like the original.
@@ -103,7 +103,7 @@ try {
     await paste(faded);
     assert.equal(
       await run(
-        `${query(`${artwork} #p-copy`)}.parentElement===${query(artwork)}`,
+        `${query(`${artwork} [id$=":p-copy"]`)}.parentElement===${query(artwork)}`,
       ),
       true,
       "page opacity isn't applied twice",

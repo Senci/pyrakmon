@@ -78,6 +78,7 @@ export type Declared = ReadonlyMap<string, string>;
 export function readStyles(source: Document, omitted: Set<string>) {
   const frame = document.createElement("iframe");
   frame.inert = true;
+  frame.setAttribute("sandbox", "allow-same-origin"); // No scripts, forms or navigation.
   frame.style.cssText =
     "position:fixed;inset:0 auto auto 0;width:1000px;height:1000px;border:0;visibility:hidden;pointer-events:none";
   document.body.append(frame);

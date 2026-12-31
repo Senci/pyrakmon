@@ -260,7 +260,9 @@ export async function withChromium(test) {
           () => readFile(join(downloads, name), "utf8").catch(() => null),
           `download ${name}`,
         ),
-      markup: () => run(`${query(artwork)}.outerHTML`),
+      /** The rendered artwork, without the ID prefix that changes with every mount. */
+      markup: () =>
+        run(`${query(artwork)}.outerHTML.replace(/pyrakmon-c\\d+:/g,'')`),
       status: () => run(`${query(".status-message")}.textContent.trim()`),
       layers: () =>
         run(

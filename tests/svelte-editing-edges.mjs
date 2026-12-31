@@ -44,10 +44,12 @@ await withChromium(async (page) => {
     run(`Array.from(document.querySelectorAll('.layers .layer'),n=>n.title)`);
   const center = (id) =>
     run(
-      `(()=>{const r=${query(`${artwork} #${id}`)}.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`,
+      `(()=>{const r=${query(`${artwork} [id$=":${id}"]`)}.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]})()`,
     );
   const attr = (id, name) =>
-    run(`${query(`${artwork} #${id}`)}.getAttribute(${JSON.stringify(name)})`);
+    run(
+      `${query(`${artwork} [id$=":${id}"]`)}.getAttribute(${JSON.stringify(name)})`,
+    );
 
   await open();
   await resize(1280);
@@ -91,7 +93,7 @@ await withChromium(async (page) => {
   await send("Input.insertText", { text: "20" });
   await key("Enter");
   const wide = await run(
-    `(()=>{const n=${query(`${artwork} #s`)},m=${query(artwork)}.getScreenCTM().inverse().multiply(n.getScreenCTM()),l=n.getTotalLength(),x=[];for(let i=0;i<2000;i++)x.push(n.getPointAtLength(l*i/2000).matrixTransform(m).x);return Math.max(...x)-Math.min(...x)})()`,
+    `(()=>{const n=${query(`${artwork} [id$=":s"]`)},m=${query(artwork)}.getScreenCTM().inverse().multiply(n.getScreenCTM()),l=n.getTotalLength(),x=[];for(let i=0;i<2000;i++)x.push(n.getPointAtLength(l*i/2000).matrixTransform(m).x);return Math.max(...x)-Math.min(...x)})()`,
   );
   assert.ok(Math.abs(wide - 20) < 0.01, `really 20 mm wide: ${wide}`);
 
